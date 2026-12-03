@@ -17,9 +17,20 @@ const paths: Record<string, string> = {
   close: "m18 6-12 12M6 6l12 12",
   clock: "M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
   wifi: "M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01",
-  coffee: "M4 8h13v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8Zm13 2h2a2 2 0 0 1 0 4h-2M7 3v2m4-2v2m4-2v2",
+  coffee:
+    "M4 8h13v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8Zm13 2h2a2 2 0 0 1 0 4h-2M7 3v2m4-2v2m4-2v2",
   leaf: "M20 4C11 4 5 7 5 14a5 5 0 0 0 5 5c7 0 11-6 10-15ZM5 19l9-9",
   check: "m5 12 4 4L19 6",
+  star: "m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z",
+  mapPin:
+    "M12 21s-6.5-5.3-6.5-11A6.5 6.5 0 0 1 12 3.5a6.5 6.5 0 0 1 6.5 6.5c0 5.7-6.5 11-6.5 11Zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z",
+  download: "M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
+  eye: "M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z",
+  logout: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3",
+  compass:
+    "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm3.6-12.6-2.1 5.1-5.1 2.1 2.1-5.1 5.1-2.1Z",
+  key: "m21 2-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8Zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4",
+  shield: "M12 3 4.5 6v6c0 5 3.2 8.7 7.5 10 4.3-1.3 7.5-5 7.5-10V6L12 3Z",
 };
 
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
@@ -31,7 +42,7 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
     >

@@ -3,39 +3,22 @@
 import { FormEvent, useState } from "react";
 import Image from "next/image";
 import { Icon } from "@/components/icons";
-
-export type BookingStatus = "Confirmed" | "Checked in" | "Checked out" | "Cancelled";
-
-export type Reservation = {
-  id: string;
-  guest: string;
-  email: string;
-  room: string;
-  type: string;
-  stay: string;
-  guests: number;
-  amount: string;
-  status: BookingStatus;
-  arrival: string;
-};
-
-export const initialReservations: Reservation[] = [
-  { id: "CV-2841", guest: "Nadia Putri", email: "nadia.putri@email.com", room: "402", type: "Executive Suite", stay: "Dec 3 – Dec 6, 2026", guests: 2, amount: "IDR 18.9M", status: "Confirmed", arrival: "10:30 AM" },
-  { id: "CV-2839", guest: "Michael Tan", email: "michael.tan@email.com", room: "305", type: "Grand Deluxe", stay: "Dec 3 – Dec 5, 2026", guests: 1, amount: "IDR 8.4M", status: "Confirmed", arrival: "11:00 AM" },
-  { id: "CV-2837", guest: "Siti Rahmawati", email: "siti.r@email.com", room: "218", type: "Deluxe Room", stay: "Dec 3 – Dec 7, 2026", guests: 2, amount: "IDR 12.8M", status: "Confirmed", arrival: "12:15 PM" },
-  { id: "CV-2833", guest: "Daniel Wijaya", email: "daniel.w@email.com", room: "801", type: "Presidential Suite", stay: "Dec 3 – Dec 8, 2026", guests: 3, amount: "IDR 70.0M", status: "Confirmed", arrival: "02:00 PM" },
-  { id: "CV-2828", guest: "Grace Lim", email: "grace.lim@email.com", room: "605", type: "Junior Suite", stay: "Dec 2 – Dec 4, 2026", guests: 2, amount: "IDR 11.0M", status: "Checked in", arrival: "Yesterday" },
-  { id: "CV-2825", guest: "Arif Setiawan", email: "arif.s@email.com", room: "406", type: "Grand Deluxe", stay: "Dec 1 – Dec 3, 2026", guests: 2, amount: "IDR 8.4M", status: "Checked out", arrival: "Yesterday" },
-];
-
-const rooms = [
-  { number: "301", floor: "Floor 3", name: "Deluxe Room", rate: "IDR 3.2M", size: "42 m²", bed: "King Bed", view: "Garden View", guests: "2 Guests", status: "Available", action: "Assign guest", photo: "/cortevas_room_deluxe_960x540.jpeg" },
-  { number: "402", floor: "Floor 4", name: "Executive Suite", rate: "IDR 6.3M", size: "68 m²", bed: "King + Lounge", view: "City Skyline", guests: "3 Guests", status: "Occupied", action: "View stay", photo: "/cortevas_room_executive_suite_960x540.jpeg" },
-  { number: "801", floor: "Floor 8", name: "Presidential Suite", rate: "IDR 14.0M", size: "120 m²", bed: "2 King Suites", view: "Pool Terrace", guests: "4 Guests", status: "Reserved", action: "Check in", photo: "/cortevas_room_presidential_suite_960x540.jpeg" },
-  { number: "305", floor: "Floor 3", name: "Grand Deluxe", rate: "IDR 4.2M", size: "48 m²", bed: "King / Twin", view: "Pool View", guests: "2 Guests", status: "Cleaning", action: "Mark ready", photo: "/cortevas_room_deluxe_960x540.jpeg" },
-  { number: "605", floor: "Floor 6", name: "Junior Suite", rate: "IDR 5.5M", size: "54 m²", bed: "King Bed", view: "City View", guests: "2 Guests", status: "Occupied", action: "Check out", photo: "/cortevas_room_junior_suite_960x540.jpeg" },
-  { number: "406", floor: "Floor 4", name: "Grand Deluxe", rate: "IDR 4.2M", size: "48 m²", bed: "King Bed", view: "Garden View", guests: "2 Guests", status: "Maintenance", action: "Update status", photo: "/cortevas_room_deluxe_960x540.jpeg" },
-];
+import { DialogModal } from "@/components/dialog-modal";
+import {
+  formatIDRFull,
+  formatIDRShort,
+  formatStayRange,
+  nextCode,
+  type ActivityItem,
+  type GuestProfile,
+  type HousekeepingTask,
+  type PageKey,
+  type PaymentRecord,
+  type PropertyInfo,
+  type Reservation,
+  type RoomItem,
+  type RoomStatus,
+} from "@/components/hotel-data";
 
 function Status({ value }: { value: string }) {
   const modifier = value.toLowerCase().replaceAll(" ", "-");
@@ -62,84 +45,200 @@ function PanelHeading({
   );
 }
 
-export function Dashboard({
-  reservations,
-  onNewReservation,
-  onCheckIn,
-  onViewReservations,
+function PageHeader({
+  eyebrow,
+  title,
+  subtitle,
+  action,
 }: {
-  reservations: Reservation[];
-  onNewReservation: () => void;
-  onCheckIn: (id: string) => void;
-  onViewReservations: () => void;
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  action: React.ReactNode;
 }) {
-  const arrivals = reservations.filter((item) => item.status === "Confirmed").slice(0, 4);
+  return (
+    <header className="page-heading">
+      <div>
+        <p className="eyebrow">{eyebrow}</p>
+        <h1>{title}</h1>
+        <p className="heading-subtitle">{subtitle}</p>
+      </div>
+      <div className="heading-actions">{action}</div>
+    </header>
+  );
+}
+
+export function Dashboard({
+  property,
+  reservations,
+  rooms,
+  tasks,
+  payments,
+  activities,
+  onNewReservation,
+  onOpenBooking,
+  onCheckIn,
+  onNavigate,
+}: {
+  property: PropertyInfo;
+  reservations: Reservation[];
+  rooms: RoomItem[];
+  tasks: HousekeepingTask[];
+  payments: PaymentRecord[];
+  activities: ActivityItem[];
+  onNewReservation: () => void;
+  onOpenBooking: () => void;
+  onCheckIn: (id: string) => void;
+  onNavigate: (page: PageKey) => void;
+}) {
+  const [selectedRes, setSelectedRes] = useState<Reservation | null>(null);
+  const arrivals = reservations
+    .filter((item) => item.status === "Confirmed")
+    .slice(0, 4);
+
+  const occupiedCount = rooms.filter((r) => r.status === "Occupied").length;
+  const availableCount = rooms.filter((r) => r.status === "Available").length;
+  const cleaningCount = rooms.filter((r) => r.status === "Cleaning").length;
+  const maintenanceCount = rooms.filter((r) => r.status === "Maintenance").length;
+  const reservedCount = rooms.filter((r) => r.status === "Reserved").length;
+
+  const baseOccupied = 28 + occupiedCount + reservedCount;
+  const occupancyPct = Math.min(
+    98,
+    Math.round((baseOccupied / property.totalRooms) * 100),
+  );
+  const totalPaid = payments
+    .filter((p) => p.status === "Paid")
+    .reduce((sum, p) => sum + p.amountNum, 0);
+  const checkedInCount = reservations.filter(
+    (r) => r.status === "Checked in",
+  ).length;
+  const confirmedCount = reservations.filter(
+    (r) => r.status === "Confirmed",
+  ).length;
+  const checkedOutCount = reservations.filter(
+    (r) => r.status === "Checked out",
+  ).length;
+  const pendingTasks = tasks.filter((t) => !t.done).length;
+
+  const barTotal = Math.max(1, rooms.length);
 
   return (
-    <>
+    <div className="animate-in">
       <header className="page-heading">
         <div>
-          <p className="eyebrow">THURSDAY, 3 DECEMBER 2026</p>
-          <h1>Good morning, Rania <span><Icon name="sparkles" size={15} /></span></h1>
-          <p className="heading-subtitle">
-            Here&apos;s what&apos;s happening at Cortevas today.
+          <p className="eyebrow">
+            {property.name.toUpperCase()} · THURSDAY, 3 DECEMBER 2026
           </p>
+          <h1>
+            Good morning, Rania{" "}
+            <span>
+              <Icon name="sparkles" size={20} />
+            </span>
+          </h1>
+          <p className="heading-subtitle">{property.tagline}</p>
         </div>
-        <button className="button button-primary" onClick={onNewReservation} type="button">
-          <Icon name="plus" size={17} />
-          New reservation
-        </button>
+        <div className="heading-actions">
+          <button
+            className="button button-secondary"
+            onClick={onOpenBooking}
+            type="button"
+          >
+            <Icon name="compass" size={16} />
+            Guest booking view
+          </button>
+          <button
+            className="button button-primary"
+            onClick={onNewReservation}
+            type="button"
+          >
+            <Icon name="plus" size={17} />
+            New reservation
+          </button>
+        </div>
       </header>
 
       <section className="metric-grid" aria-label="Today's hotel summary">
-        <article className="metric-card">
+        <article className="metric-card metric-card-featured">
           <div className="metric-top">
-            <span className="metric-label">Occupancy</span>
-            <span className="metric-icon"><Icon name="bed" /></span>
+            <span className="metric-label">Live Occupancy</span>
+            <span className="metric-icon">
+              <Icon name="bed" />
+            </span>
           </div>
-          <strong className="metric-value">82<span>%</span></strong>
+          <strong className="metric-value">
+            {occupancyPct}
+            <span>%</span>
+          </strong>
           <div className="metric-foot">
             <span className="metric-trend">↑ 8.4%</span>
             <span>from last week</span>
-            <span className="metric-mini">41 / 50 rooms</span>
+            <span className="metric-mini">
+              {baseOccupied} / {property.totalRooms} rooms
+            </span>
           </div>
-          <div className="progress-track"><span style={{ width: "82%" }} /></div>
+          <div className="progress-track">
+            <span style={{ width: `${occupancyPct}%` }} />
+          </div>
         </article>
+
         <article className="metric-card">
           <div className="metric-top">
             <span className="metric-label">Arrivals today</span>
-            <span className="metric-icon"><Icon name="arrow" /></span>
+            <span className="metric-icon">
+              <Icon name="arrow" />
+            </span>
           </div>
-          <strong className="metric-value">12</strong>
+          <strong className="metric-value">
+            {String(confirmedCount + checkedInCount).padStart(2, "0")}
+          </strong>
           <div className="metric-foot">
-            <span>4 checked in</span>
-            <span className="metric-mini">8 expected</span>
+            <span>{checkedInCount} checked in</span>
+            <span className="metric-mini">{confirmedCount} expected</span>
           </div>
-          <div className="metric-bottom-note">Your next arrival is at 10:30 AM</div>
+          <div className="metric-bottom-note">
+            {arrivals[0]
+              ? `Next arrival: ${arrivals[0].guest} at ${arrivals[0].arrival}`
+              : "All scheduled arrivals checked in"}
+          </div>
         </article>
+
         <article className="metric-card">
           <div className="metric-top">
             <span className="metric-label">Departures</span>
-            <span className="metric-icon"><Icon name="calendar" /></span>
+            <span className="metric-icon">
+              <Icon name="calendar" />
+            </span>
           </div>
-          <strong className="metric-value">08</strong>
+          <strong className="metric-value">
+            {String(checkedOutCount + 5).padStart(2, "0")}
+          </strong>
           <div className="metric-foot">
-            <span>3 checked out</span>
+            <span>{checkedOutCount} checked out</span>
             <span className="metric-mini">5 remaining</span>
           </div>
-          <div className="metric-bottom-note">3 rooms need housekeeping</div>
+          <div className="metric-bottom-note">
+            {pendingTasks} housekeeping tasks active
+          </div>
         </article>
+
         <article className="metric-card revenue-card">
           <div className="metric-top">
-            <span className="metric-label">Revenue today</span>
-            <span className="metric-icon"><Icon name="card" /></span>
+            <span className="metric-label">Collected revenue</span>
+            <span className="metric-icon">
+              <Icon name="card" />
+            </span>
           </div>
-          <strong className="metric-value revenue-value">IDR 24.8<span>M</span></strong>
+          <strong className="metric-value revenue-value">
+            {formatIDRShort(totalPaid)}
+          </strong>
           <div className="metric-foot">
             <span className="metric-trend">↑ 12.6%</span>
             <span>vs. yesterday</span>
           </div>
-          <div className="metric-bottom-note">From 32 completed transactions</div>
+          <div className="metric-bottom-note">
+            From {payments.length} folio transactions
+          </div>
         </article>
       </section>
 
@@ -148,140 +247,782 @@ export function Dashboard({
           <PanelHeading
             title="Today's arrivals"
             subtitle="Guests expected to check in today"
-            action={<button className="text-button" onClick={onViewReservations} type="button">View all <Icon name="arrow" size={15} /></button>}
+            action={
+              <button
+                className="text-button"
+                onClick={() => onNavigate("Reservations")}
+                type="button"
+              >
+                View all <Icon name="arrow" size={15} />
+              </button>
+            }
           />
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>GUEST</th><th>ROOM</th><th>ARRIVAL</th><th>STATUS</th><th><span className="sr-only">Action</span></th></tr></thead>
+              <thead>
+                <tr>
+                  <th>GUEST</th>
+                  <th>ROOM</th>
+                  <th>ARRIVAL</th>
+                  <th>STATUS</th>
+                  <th>
+                    <span className="sr-only">Action</span>
+                  </th>
+                </tr>
+              </thead>
               <tbody>
                 {arrivals.map((item) => (
                   <tr key={item.id}>
-                    <td><span className="guest-name">{item.guest}</span><small>{item.id} · {item.guests} guests</small></td>
-                    <td>{item.room}<small>{item.type}</small></td>
+                    <td>
+                      <span className="guest-name">
+                        {item.guest}
+                        {item.vip && <span className="vip-tag">VIP</span>}
+                      </span>
+                      <small>
+                        {item.id} · {item.guests} guests
+                      </small>
+                    </td>
+                    <td>
+                      {item.room}
+                      <small>{item.type}</small>
+                    </td>
                     <td>{item.arrival}</td>
-                    <td><Status value={item.status} /></td>
-                    <td><button className="row-action" onClick={() => onCheckIn(item.id)} type="button">Check in</button></td>
+                    <td>
+                      <Status value={item.status} />
+                    </td>
+                    <td>
+                      <div className="row-actions-group">
+                        <button
+                          className="row-action row-action-ghost"
+                          onClick={() => setSelectedRes(item)}
+                          type="button"
+                        >
+                          Details
+                        </button>
+                        <button
+                          className="row-action solid-action"
+                          onClick={() => onCheckIn(item.id)}
+                          type="button"
+                        >
+                          Check in
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
-                {arrivals.length === 0 && <tr><td colSpan={5}>No upcoming arrivals found.</td></tr>}
+                {arrivals.length === 0 && (
+                  <tr>
+                    <td className="no-results" colSpan={5}>
+                      All arrivals for today have been checked in.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
         </article>
 
         <article className="panel occupancy-panel">
-          <PanelHeading title="Room status" subtitle="Live overview · 50 total rooms" action={<button className="icon-button" disabled type="button" aria-label="Room status options">···</button>} />
-          <div className="occupancy-total"><strong>41 <span>/ 50</span></strong><span className="metric-trend">82% occupied</span></div>
-          <div className="occupancy-bar" aria-label="82 percent of rooms occupied"><span className="occupied" /><span className="available" /><span className="cleaning" /><span className="maintenance" /></div>
+          <PanelHeading
+            title="Room inventory"
+            subtitle={`Live status · ${rooms.length} tracked suites`}
+            action={
+              <button
+                className="text-button"
+                onClick={() => onNavigate("Rooms")}
+                type="button"
+              >
+                Manage <Icon name="arrow" size={15} />
+              </button>
+            }
+          />
+          <div className="occupancy-total">
+            <strong>
+              {rooms.length - availableCount}{" "}
+              <span>/ {rooms.length} active</span>
+            </strong>
+            <span className="metric-trend">{availableCount} ready to book</span>
+          </div>
+          <div
+            className="occupancy-bar"
+            aria-label="Room status distribution bar"
+          >
+            <span
+              className="occupied"
+              style={{
+                width: `${((occupiedCount + reservedCount) / barTotal) * 100}%`,
+              }}
+              title={`Occupied / Reserved: ${occupiedCount + reservedCount}`}
+            />
+            <span
+              className="available"
+              style={{ width: `${(availableCount / barTotal) * 100}%` }}
+              title={`Available: ${availableCount}`}
+            />
+            <span
+              className="cleaning"
+              style={{ width: `${(cleaningCount / barTotal) * 100}%` }}
+              title={`Cleaning: ${cleaningCount}`}
+            />
+            <span
+              className="maintenance"
+              style={{ width: `${(maintenanceCount / barTotal) * 100}%` }}
+              title={`Maintenance: ${maintenanceCount}`}
+            />
+          </div>
           <div className="legend-grid">
-            <span><i className="legend-dot occupied-dot" />Occupied <b>31</b></span>
-            <span><i className="legend-dot available-dot" />Available <b>6</b></span>
-            <span><i className="legend-dot cleaning-dot" />Cleaning <b>3</b></span>
-            <span><i className="legend-dot maintenance-dot" />Maintenance <b>2</b></span>
+            <span>
+              <i className="legend-dot occupied-dot" />
+              Occupied / Res. <b>{occupiedCount + reservedCount}</b>
+            </span>
+            <span>
+              <i className="legend-dot available-dot" />
+              Available <b>{availableCount}</b>
+            </span>
+            <span>
+              <i className="legend-dot cleaning-dot" />
+              Cleaning <b>{cleaningCount}</b>
+            </span>
+            <span>
+              <i className="legend-dot maintenance-dot" />
+              Maintenance <b>{maintenanceCount}</b>
+            </span>
           </div>
           <div className="occupancy-divider" />
-          <div className="room-focus">
-            <span className="room-focus-icon"><Icon name="sparkles" size={16} /></span>
-            <span><strong>3 rooms need attention</strong><small>Housekeeping is ready to assign</small></span>
-            <Icon name="chevron" size={15} />
-          </div>
+          <button
+            className="room-focus"
+            onClick={() => onNavigate("Housekeeping")}
+            type="button"
+          >
+            <span className="room-focus-icon">
+              <Icon name="sparkles" size={17} />
+            </span>
+            <span>
+              <strong>
+                {pendingTasks} {pendingTasks === 1 ? "room needs" : "rooms need"}{" "}
+                attention
+              </strong>
+              <small>Open Housekeeping queue to assign or mark ready</small>
+            </span>
+            <Icon name="chevron" size={16} />
+          </button>
         </article>
       </section>
 
       <section className="panel activity-panel">
-        <PanelHeading title="Recent activity" subtitle="Updates from across your property" />
-        <div className="activity-list">
-          <span className="activity-avatar activity-avatar-wine">RA</span>
-          <p><strong>Rania Adinata</strong> checked in <strong>Nadia Putri</strong> to room 402 <small>12 minutes ago</small></p>
-          <span className="activity-label">CHECK-IN</span>
+        <PanelHeading
+          title="Live activity feed"
+          subtitle="Real-time updates from front desk, housekeeping, and guest bookings"
+        />
+        <div className="activity-feed">
+          {activities.slice(0, 5).map((act) => (
+            <div className="activity-list" key={act.id}>
+              <span className={`activity-avatar activity-avatar-${act.tone}`}>
+                {act.initials}
+              </span>
+              <p>
+                <strong>{act.actor}</strong> {act.action}{" "}
+                <small>{act.time}</small>
+              </p>
+              <span className="activity-label">{act.tag}</span>
+            </div>
+          ))}
         </div>
       </section>
-    </>
+
+      <DialogModal
+        labelledBy="dash-res-detail-title"
+        onClose={() => setSelectedRes(null)}
+        open={Boolean(selectedRes)}
+      >
+        {selectedRes && (
+          <>
+            <div className="dialog-heading">
+              <div>
+                <p className="eyebrow">RESERVATION FOLIO · {selectedRes.id}</p>
+                <h1 id="dash-res-detail-title">{selectedRes.guest}</h1>
+                <p>
+                  {selectedRes.email} · {selectedRes.phone ?? "+62 812-0000-0000"}
+                </p>
+              </div>
+              <button
+                aria-label="Close dialog"
+                className="icon-button"
+                onClick={() => setSelectedRes(null)}
+                type="button"
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+            <div className="detail-meta-grid">
+              <div className="detail-meta-card">
+                <small>Suite Assigned</small>
+                <strong>
+                  Room {selectedRes.room} · {selectedRes.type}
+                </strong>
+              </div>
+              <div className="detail-meta-card">
+                <small>Stay Dates</small>
+                <strong>
+                  {selectedRes.stay} ({selectedRes.nights} nights)
+                </strong>
+              </div>
+              <div className="detail-meta-card">
+                <small>Arrival &amp; Source</small>
+                <strong>
+                  {selectedRes.arrival} · {selectedRes.source}
+                </strong>
+              </div>
+              <div className="detail-meta-card">
+                <small>Total Amount</small>
+                <strong>{selectedRes.amount}</strong>
+              </div>
+            </div>
+            {selectedRes.notes && (
+              <div className="price-summary-box" style={{ marginBottom: 14 }}>
+                <div className="price-row">
+                  <span>Guest Preferences / Notes</span>
+                </div>
+                <strong style={{ fontSize: 13 }}>{selectedRes.notes}</strong>
+              </div>
+            )}
+            <div className="dialog-actions">
+              <button
+                className="button button-quiet"
+                onClick={() => setSelectedRes(null)}
+                type="button"
+              >
+                Close
+              </button>
+              <button
+                className="button button-primary"
+                onClick={() => {
+                  onCheckIn(selectedRes.id);
+                  setSelectedRes(null);
+                }}
+                type="button"
+              >
+                <Icon name="check" size={16} />
+                Check in guest
+              </button>
+            </div>
+          </>
+        )}
+      </DialogModal>
+    </div>
   );
 }
 
 function ReservationsPage({
+  property,
   reservations,
   search,
   onNewReservation,
   onCheckIn,
+  onCheckOut,
+  onCancelReservation,
+  onNotify,
 }: {
+  property: PropertyInfo;
   reservations: Reservation[];
   search: string;
   onNewReservation: () => void;
   onCheckIn: (id: string) => void;
+  onCheckOut: (id: string) => void;
+  onCancelReservation: (id: string) => void;
+  onNotify: (title: string, detail: string) => void;
 }) {
   const [filter, setFilter] = useState("All reservations");
-  const filters = ["All reservations", "Confirmed", "Checked in", "Checked out"];
+  const [selected, setSelected] = useState<Reservation | null>(null);
+  const filters = [
+    "All reservations",
+    "Confirmed",
+    "Checked in",
+    "Checked out",
+    "Cancelled",
+  ];
+
   const visible = reservations.filter((item) => {
-    const matchesSearch = `${item.guest} ${item.email} ${item.id} ${item.room}`.toLowerCase().includes(search.toLowerCase());
-    return matchesSearch && (filter === "All reservations" || item.status === filter);
+    const matchesSearch =
+      `${item.guest} ${item.email} ${item.id} ${item.room} ${item.type}`
+        .toLowerCase()
+        .includes(search.toLowerCase());
+    return (
+      matchesSearch && (filter === "All reservations" || item.status === filter)
+    );
   });
 
+  const exportCsv = () => {
+    const headers = [
+      "ID",
+      "Guest",
+      "Email",
+      "Room",
+      "Suite Type",
+      "Stay Dates",
+      "Guests",
+      "Amount",
+      "Status",
+      "Source",
+    ];
+    const rows = visible.map((r) => [
+      r.id,
+      r.guest,
+      r.email,
+      r.room,
+      r.type,
+      r.stay,
+      String(r.guests),
+      r.amount,
+      r.status,
+      r.source,
+    ]);
+    const csv = [headers, ...rows]
+      .map((line) =>
+        line.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(","),
+      )
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "cortevas-reservations.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+    onNotify(
+      "Reservations exported",
+      `${visible.length} stay records downloaded as CSV.`,
+    );
+  };
+
   return (
-    <>
-      <PageHeader title="Reservations" subtitle="Keep every stay running smoothly." action={<button className="button button-primary" onClick={onNewReservation} type="button"><Icon name="plus" size={16} />New reservation</button>} />
+    <div className="animate-in">
+      <PageHeader
+        eyebrow={`${property.name.toUpperCase()} · RESERVATION LEDGER`}
+        title="Reservations"
+        subtitle="Keep every stay running smoothly from booking to departure."
+        action={
+          <>
+            <button
+              className="button button-secondary"
+              onClick={exportCsv}
+              type="button"
+            >
+              <Icon name="download" size={16} />
+              Export CSV
+            </button>
+            <button
+              className="button button-primary"
+              onClick={onNewReservation}
+              type="button"
+            >
+              <Icon name="plus" size={16} />
+              New reservation
+            </button>
+          </>
+        }
+      />
+
       <section className="panel list-panel">
         <div className="list-toolbar">
-          <div className="filter-tabs" role="group" aria-label="Filter reservations">
-            {filters.map((item) => <button aria-pressed={filter === item} className={filter === item ? "filter-tab selected" : "filter-tab"} key={item} onClick={() => setFilter(item)} type="button">{item}</button>)}
+          <div
+            className="filter-tabs"
+            role="group"
+            aria-label="Filter reservations"
+          >
+            {filters.map((item) => {
+              const count =
+                item === "All reservations"
+                  ? reservations.length
+                  : reservations.filter((r) => r.status === item).length;
+              return (
+                <button
+                  aria-pressed={filter === item}
+                  className={
+                    filter === item ? "filter-tab selected" : "filter-tab"
+                  }
+                  key={item}
+                  onClick={() => setFilter(item)}
+                  type="button"
+                >
+                  {item}
+                  <span className="tab-count">{count}</span>
+                </button>
+              );
+            })}
           </div>
-          <span className="list-count">{visible.length} stays</span>
+          <span className="list-count">{visible.length} stays shown</span>
         </div>
+
         <div className="table-scroll">
           <table className="data-table full-table">
-            <thead><tr><th>GUEST</th><th>ROOM</th><th>STAY DATES</th><th>GUESTS</th><th>AMOUNT</th><th>STATUS</th><th><span className="sr-only">Action</span></th></tr></thead>
-            <tbody>{visible.map((item) => (
-              <tr key={item.id}>
-                <td><span className="guest-name">{item.guest}</span><small>{item.id} · {item.email}</small></td>
-                <td>{item.room}<small>{item.type}</small></td>
-                <td>{item.stay}</td>
-                <td>{item.guests} guests</td>
-                <td>{item.amount}</td>
-                <td><Status value={item.status} /></td>
-                <td>{item.status === "Confirmed" ? <button className="row-action" onClick={() => onCheckIn(item.id)} type="button">Check in</button> : <button className="icon-button" aria-label={`More options for ${item.guest}`} type="button">···</button>}</td>
+            <thead>
+              <tr>
+                <th>GUEST</th>
+                <th>ROOM</th>
+                <th>STAY DATES</th>
+                <th>SOURCE</th>
+                <th>AMOUNT</th>
+                <th>STATUS</th>
+                <th>
+                  <span className="sr-only">Action</span>
+                </th>
               </tr>
-            ))}{visible.length === 0 && <tr><td className="no-results" colSpan={7}>No reservations match your search.</td></tr>}</tbody>
+            </thead>
+            <tbody>
+              {visible.map((item) => (
+                <tr key={item.id}>
+                  <td>
+                    <span className="guest-name">
+                      {item.guest}
+                      {item.vip && <span className="vip-tag">VIP</span>}
+                    </span>
+                    <small>
+                      {item.id} · {item.email}
+                    </small>
+                  </td>
+                  <td>
+                    {item.room}
+                    <small>{item.type}</small>
+                  </td>
+                  <td>
+                    {item.stay}
+                    <small>
+                      {item.nights} nights · {item.guests} guests
+                    </small>
+                  </td>
+                  <td>{item.source}</td>
+                  <td>
+                    <strong>{item.amount}</strong>
+                  </td>
+                  <td>
+                    <Status value={item.status} />
+                  </td>
+                  <td>
+                    <div className="row-actions-group">
+                      {item.status === "Confirmed" && (
+                        <button
+                          className="row-action solid-action"
+                          onClick={() => onCheckIn(item.id)}
+                          type="button"
+                        >
+                          Check in
+                        </button>
+                      )}
+                      {item.status === "Checked in" && (
+                        <button
+                          className="row-action"
+                          onClick={() => onCheckOut(item.id)}
+                          type="button"
+                        >
+                          Check out
+                        </button>
+                      )}
+                      <button
+                        className="row-action row-action-ghost"
+                        onClick={() => setSelected(item)}
+                        type="button"
+                      >
+                        Folio
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {visible.length === 0 && (
+                <tr>
+                  <td className="no-results" colSpan={7}>
+                    No reservations match your current filter or search.
+                  </td>
+                </tr>
+              )}
+            </tbody>
           </table>
         </div>
-        <div className="table-footer"><span>Showing {visible.length} of {reservations.length} reservations</span><button className="text-button" disabled type="button">Export list <Icon name="arrow" size={15} /></button></div>
+
+        <div className="table-footer">
+          <span>
+            Showing {visible.length} of {reservations.length} reservations
+          </span>
+          <button className="text-button" onClick={exportCsv} type="button">
+            Download CSV <Icon name="download" size={14} />
+          </button>
+        </div>
       </section>
-    </>
+
+      <DialogModal
+        labelledBy="res-folio-title"
+        onClose={() => setSelected(null)}
+        open={Boolean(selected)}
+      >
+        {selected && (
+          <>
+            <div className="dialog-heading">
+              <div>
+                <p className="eyebrow">STAY FOLIO · {selected.id}</p>
+                <h1 id="res-folio-title">{selected.guest}</h1>
+                <p>
+                  {selected.email} · {selected.phone ?? "+62 812-0000-0000"}
+                </p>
+              </div>
+              <button
+                aria-label="Close dialog"
+                className="icon-button"
+                onClick={() => setSelected(null)}
+                type="button"
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+            <div className="detail-meta-grid">
+              <div className="detail-meta-card">
+                <small>Suite</small>
+                <strong>
+                  Room {selected.room} · {selected.type}
+                </strong>
+              </div>
+              <div className="detail-meta-card">
+                <small>Stay Window</small>
+                <strong>{selected.stay}</strong>
+              </div>
+              <div className="detail-meta-card">
+                <small>Status</small>
+                <strong>{selected.status}</strong>
+              </div>
+              <div className="detail-meta-card">
+                <small>Total Folio</small>
+                <strong>{formatIDRFull(selected.amountNum)}</strong>
+              </div>
+            </div>
+            {selected.notes && (
+              <div className="price-summary-box" style={{ marginBottom: 14 }}>
+                <div className="price-row">
+                  <span>Notes &amp; Preferences</span>
+                </div>
+                <strong style={{ fontSize: 13 }}>{selected.notes}</strong>
+              </div>
+            )}
+            <div className="dialog-actions">
+              {selected.status === "Confirmed" && (
+                <>
+                  <button
+                    className="button button-quiet"
+                    onClick={() => {
+                      onCancelReservation(selected.id);
+                      setSelected(null);
+                    }}
+                    type="button"
+                  >
+                    Cancel stay
+                  </button>
+                  <button
+                    className="button button-primary"
+                    onClick={() => {
+                      onCheckIn(selected.id);
+                      setSelected(null);
+                    }}
+                    type="button"
+                  >
+                    <Icon name="check" size={16} />
+                    Check in now
+                  </button>
+                </>
+              )}
+              {selected.status === "Checked in" && (
+                <button
+                  className="button button-primary"
+                  onClick={() => {
+                    onCheckOut(selected.id);
+                    setSelected(null);
+                  }}
+                  type="button"
+                >
+                  Complete check-out
+                </button>
+              )}
+              {(selected.status === "Checked out" ||
+                selected.status === "Cancelled") && (
+                <button
+                  className="button button-primary"
+                  onClick={() => setSelected(null)}
+                  type="button"
+                >
+                  Done
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </DialogModal>
+    </div>
   );
 }
 
-function RoomsPage({ search }: { search: string }) {
-  const [roomStates, setRoomStates] = useState(rooms);
-  const visible = roomStates.filter((room) => `${room.number} ${room.name} ${room.floor} ${room.status}`.toLowerCase().includes(search.toLowerCase()));
-  const setNextState = (number: string) => setRoomStates((items) => items.map((room) => {
-    if (room.number !== number) return room;
-    const nextStatus: Record<string, string> = {
-      Available: "Reserved",
-      Reserved: "Occupied",
-      Occupied: "Cleaning",
-      Cleaning: "Available",
-      Maintenance: "Available",
+function RoomsPage({
+  property,
+  rooms,
+  search,
+  onCycleRoomStatus,
+  onAddRoom,
+  onAssignGuestToRoom,
+}: {
+  property: PropertyInfo;
+  rooms: RoomItem[];
+  search: string;
+  onCycleRoomStatus: (number: string) => void;
+  onAddRoom: (room: RoomItem) => void;
+  onAssignGuestToRoom: (room: RoomItem) => void;
+}) {
+  const [floorFilter, setFloorFilter] = useState("All floors");
+  const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [inspectRoom, setInspectRoom] = useState<RoomItem | null>(null);
+  const [showAddRoom, setShowAddRoom] = useState(false);
+
+  const floors = ["All floors", ...Array.from(new Set(rooms.map((r) => r.floor))).sort()];
+
+  const counts = {
+    Occupied: rooms.filter((r) => r.status === "Occupied").length,
+    Available: rooms.filter((r) => r.status === "Available").length,
+    Reserved: rooms.filter((r) => r.status === "Reserved").length,
+    Cleaning: rooms.filter((r) => r.status === "Cleaning").length,
+    Maintenance: rooms.filter((r) => r.status === "Maintenance").length,
+  };
+
+  const visible = rooms.filter((room) => {
+    const matchesSearch =
+      `${room.number} ${room.name} ${room.floor} ${room.status} ${room.view}`
+        .toLowerCase()
+        .includes(search.toLowerCase());
+    const matchesFloor =
+      floorFilter === "All floors" || room.floor === floorFilter;
+    const matchesStatus =
+      statusFilter === "All" || room.status === statusFilter;
+    return matchesSearch && matchesFloor && matchesStatus;
+  });
+
+  const actionFor = (status: RoomStatus) =>
+    ({
+      Available: "Book / Assign",
+      Reserved: "Check in",
+      Occupied: "Check out",
+      Cleaning: "Mark ready",
+      Maintenance: "Mark ready",
+    })[status] ?? "Update";
+
+  const handleCreateRoom = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const rateNum = Number(form.get("rateNum")) || 4_200_000;
+    const suiteName = String(form.get("name"));
+    const maxGuests = Number(form.get("maxGuests")) || 2;
+    const photoMap: Record<string, string> = {
+      "Deluxe Room": "/cortevas_room_deluxe_960x540.jpeg",
+      "Grand Deluxe": "/cortevas_room_deluxe_960x540.jpeg",
+      "Junior Suite": "/cortevas_room_junior_suite_960x540.jpeg",
+      "Executive Suite": "/cortevas_room_executive_suite_960x540.jpeg",
+      "Presidential Suite": "/cortevas_room_presidential_suite_960x540.jpeg",
     };
-    return { ...room, status: nextStatus[room.status] ?? room.status };
-  }));
-  const actionFor = (status: string) => ({
-    Available: "Assign guest",
-    Reserved: "Check in",
-    Occupied: "Check out",
-    Cleaning: "Mark ready",
-    Maintenance: "Update status",
-  })[status] ?? "Update status";
+
+    onAddRoom({
+      number: String(form.get("number")).trim(),
+      floor: String(form.get("floor")),
+      name: suiteName,
+      rateNum,
+      rate: formatIDRShort(rateNum),
+      size: `${form.get("size")} m²`,
+      bed: String(form.get("bed")),
+      view: String(form.get("view")),
+      maxGuests,
+      guests: `${maxGuests} Guests`,
+      status: "Available",
+      photo: photoMap[suiteName] ?? "/cortevas_room_deluxe_960x540.jpeg",
+      description: String(form.get("description")).trim(),
+      perks: ["Breakfast for 2", "High-Speed Wi-Fi", "Artisan Bath", "Pool Access"],
+    });
+    setShowAddRoom(false);
+  };
 
   return (
-    <>
-      <PageHeader title="Rooms" subtitle="A clear view of every room in your property." action={<button className="button button-primary" disabled type="button"><Icon name="plus" size={16} />Add room</button>} />
-      <section className="room-summary">
-        <span><i className="legend-dot occupied-dot" /><b>31</b> Occupied</span>
-        <span><i className="legend-dot available-dot" /><b>6</b> Available</span>
-        <span><i className="legend-dot cleaning-dot" /><b>3</b> Cleaning</span>
-        <span><i className="legend-dot maintenance-dot" /><b>2</b> Maintenance</span>
-        <button className="filter-select" disabled type="button">All floors <Icon name="chevron" size={14} /></button>
+    <div className="animate-in">
+      <PageHeader
+        eyebrow={`${property.name.toUpperCase()} · SUITE INVENTORY`}
+        title="Rooms & Suites"
+        subtitle="Inspect live room readiness, rates, and floor availability."
+        action={
+          <button
+            className="button button-primary"
+            onClick={() => setShowAddRoom(true)}
+            type="button"
+          >
+            <Icon name="plus" size={16} />
+            Add room
+          </button>
+        }
+      />
+
+      <section className="room-summary" aria-label="Filter rooms by status">
+        <button
+          className={`room-summary-chip ${statusFilter === "All" ? "active" : ""}`}
+          onClick={() => setStatusFilter("All")}
+          type="button"
+        >
+          <b>{rooms.length}</b> All Suites
+        </button>
+        <button
+          className={`room-summary-chip ${statusFilter === "Occupied" ? "active" : ""}`}
+          onClick={() => setStatusFilter("Occupied")}
+          type="button"
+        >
+          <i className="legend-dot occupied-dot" />
+          <b>{counts.Occupied}</b> Occupied
+        </button>
+        <button
+          className={`room-summary-chip ${statusFilter === "Available" ? "active" : ""}`}
+          onClick={() => setStatusFilter("Available")}
+          type="button"
+        >
+          <i className="legend-dot available-dot" />
+          <b>{counts.Available}</b> Available
+        </button>
+        <button
+          className={`room-summary-chip ${statusFilter === "Reserved" ? "active" : ""}`}
+          onClick={() => setStatusFilter("Reserved")}
+          type="button"
+        >
+          <i className="legend-dot cleaning-dot" />
+          <b>{counts.Reserved}</b> Reserved
+        </button>
+        <button
+          className={`room-summary-chip ${statusFilter === "Cleaning" ? "active" : ""}`}
+          onClick={() => setStatusFilter("Cleaning")}
+          type="button"
+        >
+          <i className="legend-dot cleaning-dot" />
+          <b>{counts.Cleaning}</b> Cleaning
+        </button>
+        <button
+          className={`room-summary-chip ${statusFilter === "Maintenance" ? "active" : ""}`}
+          onClick={() => setStatusFilter("Maintenance")}
+          type="button"
+        >
+          <i className="legend-dot maintenance-dot" />
+          <b>{counts.Maintenance}</b> Maintenance
+        </button>
+
+        <select
+          aria-label="Filter by floor"
+          className="filter-select"
+          onChange={(event) => setFloorFilter(event.target.value)}
+          value={floorFilter}
+        >
+          {floors.map((floor) => (
+            <option key={floor} value={floor}>
+              {floor}
+            </option>
+          ))}
+        </select>
       </section>
+
       <section className="room-grid" aria-label="Hotel room list">
         {visible.map((room) => (
           <article className="room-card" key={room.number}>
@@ -293,180 +1034,1475 @@ function RoomsPage({ search }: { search: string }) {
                 sizes="(max-width: 650px) 100vw, (max-width: 1150px) 50vw, 33vw"
                 src={room.photo}
               />
-              <span className="room-number">{room.number} · {room.floor}</span>
+              <span className="room-number">
+                {room.number} · {room.floor}
+              </span>
               <Status value={room.status} />
             </div>
             <div className="room-info">
-              <div className="room-title"><h2>{room.name}</h2><strong>{room.rate}<small>/night</small></strong></div>
-              <div className="room-details"><span><Icon name="grid" size={13} />{room.size}</span><span><Icon name="bed" size={13} />{room.bed}</span><span><Icon name="sparkles" size={13} />{room.view}</span><span><Icon name="users" size={13} />{room.guests}</span></div>
+              <div className="room-title">
+                <h2>{room.name}</h2>
+                <strong>
+                  {room.rate}
+                  <small>/night</small>
+                </strong>
+              </div>
+              <div className="room-details">
+                <span>
+                  <Icon name="grid" size={14} />
+                  {room.size}
+                </span>
+                <span>
+                  <Icon name="bed" size={14} />
+                  {room.bed}
+                </span>
+                <span>
+                  <Icon name="sparkles" size={14} />
+                  {room.view}
+                </span>
+                <span>
+                  <Icon name="users" size={14} />
+                  {room.guests}
+                </span>
+              </div>
             </div>
             <div className="room-card-footer">
-              <span className="room-amenities"><Icon name="wifi" size={14} /><Icon name="coffee" size={14} /><Icon name="leaf" size={14} /></span>
-              <button className={room.status === "Available" || room.status === "Reserved" ? "row-action solid-action" : "row-action"} onClick={() => setNextState(room.number)} type="button">{actionFor(room.status)}</button>
+              <span className="room-amenities" aria-label="Included amenities">
+                <Icon name="wifi" size={15} />
+                <Icon name="coffee" size={15} />
+                <Icon name="leaf" size={15} />
+              </span>
+              <div className="row-actions-group">
+                <button
+                  className="row-action row-action-ghost"
+                  onClick={() => setInspectRoom(room)}
+                  type="button"
+                >
+                  Inspect
+                </button>
+                <button
+                  className={
+                    room.status === "Available" || room.status === "Reserved"
+                      ? "row-action solid-action"
+                      : "row-action"
+                  }
+                  onClick={() =>
+                    room.status === "Available"
+                      ? onAssignGuestToRoom(room)
+                      : onCycleRoomStatus(room.number)
+                  }
+                  type="button"
+                >
+                  {actionFor(room.status)}
+                </button>
+              </div>
             </div>
           </article>
         ))}
-        {visible.length === 0 && <p className="no-results">No rooms match your search.</p>}
+        {visible.length === 0 && (
+          <p className="no-results">No rooms match your filter or search.</p>
+        )}
       </section>
-    </>
+
+      <DialogModal
+        labelledBy="inspect-room-title"
+        onClose={() => setInspectRoom(null)}
+        open={Boolean(inspectRoom)}
+        wide
+      >
+        {inspectRoom && (
+          <>
+            <div className="dialog-heading">
+              <div>
+                <p className="eyebrow">
+                  SUITE {inspectRoom.number} · {inspectRoom.floor.toUpperCase()}
+                </p>
+                <h1 id="inspect-room-title">{inspectRoom.name}</h1>
+                <p>
+                  {inspectRoom.size} · {inspectRoom.bed} · {inspectRoom.view}
+                </p>
+              </div>
+              <button
+                aria-label="Close dialog"
+                className="icon-button"
+                onClick={() => setInspectRoom(null)}
+                type="button"
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+            <div className="detail-banner">
+              <Image
+                alt={inspectRoom.name}
+                fill
+                sizes="780px"
+                src={inspectRoom.photo}
+              />
+            </div>
+            <p className="showcase-desc">{inspectRoom.description}</p>
+            <div className="showcase-perks">
+              {inspectRoom.perks.map((perk) => (
+                <span className="perk-chip" key={perk}>
+                  <Icon name="check" size={12} />
+                  {perk}
+                </span>
+              ))}
+            </div>
+            <div className="dialog-actions">
+              <button
+                className="button button-quiet"
+                onClick={() => {
+                  onCycleRoomStatus(inspectRoom.number);
+                  setInspectRoom(null);
+                }}
+                type="button"
+              >
+                Cycle status ({inspectRoom.status})
+              </button>
+              <button
+                className="button button-primary"
+                onClick={() => {
+                  const target = inspectRoom;
+                  setInspectRoom(null);
+                  onAssignGuestToRoom(target);
+                }}
+                type="button"
+              >
+                <Icon name="plus" size={16} />
+                Book this suite ({inspectRoom.rate}/night)
+              </button>
+            </div>
+          </>
+        )}
+      </DialogModal>
+
+      <DialogModal
+        labelledBy="add-room-title"
+        onClose={() => setShowAddRoom(false)}
+        open={showAddRoom}
+      >
+        <div className="dialog-heading">
+          <div>
+            <p className="eyebrow">INVENTORY MANAGEMENT</p>
+            <h1 id="add-room-title">Add new suite</h1>
+            <p>Register a room into live property availability.</p>
+          </div>
+          <button
+            aria-label="Close dialog"
+            className="icon-button"
+            onClick={() => setShowAddRoom(false)}
+            type="button"
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <form className="reservation-form" onSubmit={handleCreateRoom}>
+          <div className="form-grid">
+            <label>
+              Room number
+              <input autoFocus name="number" placeholder="e.g. 704" required />
+            </label>
+            <label>
+              Floor
+              <select name="floor">
+                <option>Floor 3</option>
+                <option>Floor 4</option>
+                <option>Floor 5</option>
+                <option>Floor 6</option>
+                <option>Floor 7</option>
+                <option>Floor 8</option>
+              </select>
+            </label>
+          </div>
+          <div className="form-grid">
+            <label>
+              Suite category
+              <select name="name">
+                <option>Deluxe Room</option>
+                <option>Grand Deluxe</option>
+                <option>Junior Suite</option>
+                <option>Executive Suite</option>
+                <option>Presidential Suite</option>
+              </select>
+            </label>
+            <label>
+              Nightly rate (IDR)
+              <input
+                defaultValue="5500000"
+                min="1000000"
+                name="rateNum"
+                required
+                step="100000"
+                type="number"
+              />
+            </label>
+          </div>
+          <div className="form-grid">
+            <label>
+              Size (m²)
+              <input defaultValue="54" name="size" required type="number" />
+            </label>
+            <label>
+              Max guests
+              <select defaultValue="2" name="maxGuests">
+                <option value="2">2 Guests</option>
+                <option value="3">3 Guests</option>
+                <option value="4">4 Guests</option>
+              </select>
+            </label>
+          </div>
+          <div className="form-grid">
+            <label>
+              Bed setup
+              <input defaultValue="King Bed" name="bed" required />
+            </label>
+            <label>
+              View
+              <input defaultValue="City Skyline" name="view" required />
+            </label>
+          </div>
+          <label>
+            Highlights
+            <textarea
+              defaultValue="Warm Javanese timber interior with expansive floor-to-ceiling windows."
+              name="description"
+              required
+            />
+          </label>
+          <div className="dialog-actions">
+            <button
+              className="button button-quiet"
+              onClick={() => setShowAddRoom(false)}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button className="button button-primary" type="submit">
+              Save suite
+            </button>
+          </div>
+        </form>
+      </DialogModal>
+    </div>
   );
 }
 
-function GuestsPage({ search }: { search: string }) {
-  const guests = [
-    ["Nadia Putri", "nadia.putri@email.com", "CV-2841", "3 stays", "IDR 32.4M", "Dec 3, 2026"],
-    ["Michael Tan", "michael.tan@email.com", "CV-2839", "1 stay", "IDR 8.4M", "Dec 3, 2026"],
-    ["Siti Rahmawati", "siti.r@email.com", "CV-2837", "5 stays", "IDR 46.2M", "Dec 3, 2026"],
-    ["Daniel Wijaya", "daniel.w@email.com", "CV-2833", "2 stays", "IDR 70.0M", "Dec 3, 2026"],
-    ["Grace Lim", "grace.lim@email.com", "CV-2828", "7 stays", "IDR 58.2M", "Dec 2, 2026"],
-  ];
-  const visible = guests.filter((guest) => guest.join(" ").toLowerCase().includes(search.toLowerCase()));
+function GuestsPage({
+  property,
+  guests,
+  search,
+  onAddGuest,
+  onBookForGuest,
+}: {
+  property: PropertyInfo;
+  guests: GuestProfile[];
+  search: string;
+  onAddGuest: (guest: GuestProfile) => void;
+  onBookForGuest: (guest: GuestProfile) => void;
+}) {
+  const [selectedGuest, setSelectedGuest] = useState<GuestProfile | null>(null);
+  const [showAddGuest, setShowAddGuest] = useState(false);
+
+  const visible = guests.filter((guest) =>
+    `${guest.name} ${guest.email} ${guest.lastReservation} ${guest.tier}`
+      .toLowerCase()
+      .includes(search.toLowerCase()),
+  );
+
+  const handleAddGuest = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    onAddGuest({
+      id: nextCode("G", 200),
+      name: String(form.get("name")).trim(),
+      email: String(form.get("email")).trim(),
+      phone: String(form.get("phone")).trim(),
+      lastReservation: "New",
+      stays: 0,
+      lifetimeValue: "IDR 0",
+      lastVisit: "Dec 3, 2026",
+      tier: form.get("tier") as GuestProfile["tier"],
+      preferences: String(form.get("preferences")).trim(),
+    });
+    setShowAddGuest(false);
+  };
 
   return (
-    <>
-      <PageHeader title="Guests" subtitle="Get to know the people who make every stay special." action={<button className="button button-primary" disabled type="button"><Icon name="plus" size={16} />Add guest</button>} />
+    <div className="animate-in">
+      <PageHeader
+        eyebrow={`${property.name.toUpperCase()} · GUEST CRM`}
+        title="Guests"
+        subtitle="Remember personal preferences so every return feels effortless."
+        action={
+          <button
+            className="button button-primary"
+            onClick={() => setShowAddGuest(true)}
+            type="button"
+          >
+            <Icon name="plus" size={16} />
+            Add guest
+          </button>
+        }
+      />
       <section className="panel list-panel">
-        <div className="list-toolbar"><div><h2 className="inline-panel-title">Guest directory</h2><p className="toolbar-subtitle">A little more personal, every visit.</p></div><span className="list-count">{visible.length} guests</span></div>
-        <div className="table-scroll"><table className="data-table full-table"><thead><tr><th>GUEST</th><th>LAST RESERVATION</th><th>STAYS</th><th>LIFETIME VALUE</th><th>LAST VISIT</th><th><span className="sr-only">Action</span></th></tr></thead>
-          <tbody>{visible.map((guest) => <tr key={guest[2]}><td><span className="guest-cell"><span className="avatar">{guest[0].split(" ").map((part) => part[0]).join("")}</span><span><span className="guest-name">{guest[0]}</span><small>{guest[1]}</small></span></span></td><td>{guest[2]}</td><td>{guest[3]}</td><td>{guest[4]}</td><td>{guest[5]}</td><td><button className="row-action" disabled type="button">View profile</button></td></tr>)}{visible.length === 0 && <tr><td className="no-results" colSpan={6}>No guests match your search.</td></tr>}</tbody>
-        </table></div>
+        <div className="list-toolbar">
+          <div>
+            <h2 className="inline-panel-title">Guest directory</h2>
+            <p className="toolbar-subtitle">
+              Loyalty tiers, stay history, and concierge notes.
+            </p>
+          </div>
+          <span className="list-count">{visible.length} guests</span>
+        </div>
+        <div className="table-scroll">
+          <table className="data-table full-table">
+            <thead>
+              <tr>
+                <th>GUEST</th>
+                <th>TIER</th>
+                <th>LAST RESERVATION</th>
+                <th>STAYS</th>
+                <th>LIFETIME VALUE</th>
+                <th>
+                  <span className="sr-only">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((guest) => (
+                <tr key={guest.id}>
+                  <td>
+                    <span className="guest-cell">
+                      <span className="avatar">
+                        {guest.name
+                          .split(" ")
+                          .slice(0, 2)
+                          .map((part) => part[0])
+                          .join("")}
+                      </span>
+                      <span>
+                        <span className="guest-name">{guest.name}</span>
+                        <small>{guest.email}</small>
+                      </span>
+                    </span>
+                  </td>
+                  <td>
+                    <Status
+                      value={guest.tier === "Platinum" ? "VIP" : guest.tier}
+                    />
+                  </td>
+                  <td>
+                    {guest.lastReservation}
+                    <small>{guest.lastVisit}</small>
+                  </td>
+                  <td>{guest.stays} stays</td>
+                  <td>
+                    <strong>{guest.lifetimeValue}</strong>
+                  </td>
+                  <td>
+                    <button
+                      className="row-action"
+                      onClick={() => setSelectedGuest(guest)}
+                      type="button"
+                    >
+                      View profile
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {visible.length === 0 && (
+                <tr>
+                  <td className="no-results" colSpan={6}>
+                    No guests match your search.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
-    </>
+
+      <DialogModal
+        labelledBy="guest-profile-title"
+        onClose={() => setSelectedGuest(null)}
+        open={Boolean(selectedGuest)}
+      >
+        {selectedGuest && (
+          <>
+            <div className="dialog-heading">
+              <div>
+                <p className="eyebrow">GUEST PROFILE · {selectedGuest.tier.toUpperCase()}</p>
+                <h1 id="guest-profile-title">{selectedGuest.name}</h1>
+                <p>
+                  {selectedGuest.email} · {selectedGuest.phone}
+                </p>
+              </div>
+              <button
+                aria-label="Close dialog"
+                className="icon-button"
+                onClick={() => setSelectedGuest(null)}
+                type="button"
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+            <div className="detail-meta-grid">
+              <div className="detail-meta-card">
+                <small>Completed Stays</small>
+                <strong>{selectedGuest.stays} visits</strong>
+              </div>
+              <div className="detail-meta-card">
+                <small>Lifetime Spend</small>
+                <strong>{selectedGuest.lifetimeValue}</strong>
+              </div>
+            </div>
+            <div className="price-summary-box" style={{ marginBottom: 14 }}>
+              <div className="price-row">
+                <span>Hospitality Preferences</span>
+              </div>
+              <strong style={{ fontSize: 13 }}>
+                {selectedGuest.preferences || "No special preferences recorded."}
+              </strong>
+            </div>
+            <div className="dialog-actions">
+              <button
+                className="button button-quiet"
+                onClick={() => setSelectedGuest(null)}
+                type="button"
+              >
+                Close
+              </button>
+              <button
+                className="button button-primary"
+                onClick={() => {
+                  const g = selectedGuest;
+                  setSelectedGuest(null);
+                  onBookForGuest(g);
+                }}
+                type="button"
+              >
+                <Icon name="plus" size={16} />
+                New reservation for guest
+              </button>
+            </div>
+          </>
+        )}
+      </DialogModal>
+
+      <DialogModal
+        labelledBy="add-guest-title"
+        onClose={() => setShowAddGuest(false)}
+        open={showAddGuest}
+      >
+        <div className="dialog-heading">
+          <div>
+            <p className="eyebrow">GUEST DIRECTORY</p>
+            <h1 id="add-guest-title">Register new guest</h1>
+            <p>Create a personal profile for faster future check-ins.</p>
+          </div>
+          <button
+            aria-label="Close dialog"
+            className="icon-button"
+            onClick={() => setShowAddGuest(false)}
+            type="button"
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <form className="reservation-form" onSubmit={handleAddGuest}>
+          <label>
+            Full name
+            <input autoFocus name="name" placeholder="e.g. Clara Gunawan" required />
+          </label>
+          <div className="form-grid">
+            <label>
+              Email
+              <input name="email" placeholder="clara@email.com" required type="email" />
+            </label>
+            <label>
+              Phone / WhatsApp
+              <input name="phone" placeholder="+62 812-0000-0000" required type="tel" />
+            </label>
+          </div>
+          <label>
+            Membership tier
+            <select defaultValue="Member" name="tier">
+              <option value="Member">Member</option>
+              <option value="Gold">Gold</option>
+              <option value="Platinum">Platinum VIP</option>
+            </select>
+          </label>
+          <label>
+            Preferences
+            <textarea
+              name="preferences"
+              placeholder="Pillow type, dietary notes, favorite room view..."
+            />
+          </label>
+          <div className="dialog-actions">
+            <button
+              className="button button-quiet"
+              onClick={() => setShowAddGuest(false)}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button className="button button-primary" type="submit">
+              Save guest profile
+            </button>
+          </div>
+        </form>
+      </DialogModal>
+    </div>
   );
 }
 
-function HousekeepingPage() {
-  const [ready, setReady] = useState<string[]>([]);
-  const tasks = [
-    { room: "305", name: "Grand Deluxe", task: "Full room cleaning", assigned: "Maya S.", time: "Due 10:45 AM", priority: "High" },
-    { room: "218", name: "Deluxe Room", task: "Turn-down service", assigned: "Lina P.", time: "Due 11:15 AM", priority: "Normal" },
-    { room: "406", name: "Grand Deluxe", task: "Maintenance check", assigned: "Budi K.", time: "Due 12:00 PM", priority: "Attention" },
-    { room: "512", name: "Deluxe Room", task: "Full room cleaning", assigned: "Unassigned", time: "Due 01:30 PM", priority: "Normal" },
-  ];
+function HousekeepingPage({
+  property,
+  tasks,
+  search,
+  onToggleTask,
+  onAddTask,
+}: {
+  property: PropertyInfo;
+  tasks: HousekeepingTask[];
+  search: string;
+  onToggleTask: (id: string) => void;
+  onAddTask: (task: HousekeepingTask) => void;
+}) {
+  const [filter, setFilter] = useState("All tasks");
+  const [showAssign, setShowAssign] = useState(false);
+
+  const visible = tasks.filter((t) => {
+    const matchesSearch =
+      `${t.room} ${t.name} ${t.task} ${t.assigned}`
+        .toLowerCase()
+        .includes(search.toLowerCase());
+    if (!matchesSearch) return false;
+    if (filter === "Pending") return !t.done;
+    if (filter === "Ready") return t.done;
+    if (filter === "High priority") return t.priority !== "Normal";
+    return true;
+  });
+
+  const pendingCount = tasks.filter((t) => !t.done).length;
+  const readyCount = tasks.filter((t) => t.done).length;
+
+  const handleAssignSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    onAddTask({
+      id: nextCode("HK", 10),
+      room: String(form.get("room")).trim(),
+      name: String(form.get("name")),
+      task: String(form.get("task")).trim(),
+      assigned: String(form.get("assigned")).trim(),
+      time: String(form.get("time")).trim(),
+      priority: form.get("priority") as HousekeepingTask["priority"],
+      done: false,
+    });
+    setShowAssign(false);
+  };
+
   return (
-    <>
-      <PageHeader title="Housekeeping" subtitle="The little details that make a stay feel like home." action={<button className="button button-primary" disabled type="button"><Icon name="plus" size={16} />Assign task</button>} />
-      <section className="task-stats"><article className="panel"><span>TO CLEAN</span><strong>03</strong><small>Ready for assignment</small></article><article className="panel"><span>IN PROGRESS</span><strong>06</strong><small>Across 4 floors</small></article><article className="panel"><span>READY</span><strong>18</strong><small>Rooms guest-ready</small></article></section>
-      <section className="panel list-panel"><PanelHeading title="Today's room tasks" subtitle="Thursday · 3 December" action={<button className="filter-select" disabled type="button">All tasks <Icon name="chevron" size={14} /></button>} />
-        <div className="task-list">{tasks.map((task) => <article className="task-row" key={task.room}>
-          <span className="task-room">{task.room}</span><span className="task-description"><strong>{task.task}</strong><small>{task.name} · {task.assigned}</small></span><span className={`priority priority-${task.priority.toLowerCase()}`}>{task.priority}</span><span className="task-time"><Icon name="clock" size={14} />{task.time}</span><button className={ready.includes(task.room) ? "row-action task-done" : "row-action"} onClick={() => setReady((items) => items.includes(task.room) ? items.filter((room) => room !== task.room) : [...items, task.room])} type="button">{ready.includes(task.room) ? "Ready" : "Mark ready"}</button>
-        </article>)}</div>
+    <div className="animate-in">
+      <PageHeader
+        eyebrow={`${property.name.toUpperCase()} · HOUSEKEEPING`}
+        title="Housekeeping"
+        subtitle="The thoughtful touches that make every suite feel freshly prepared."
+        action={
+          <button
+            className="button button-primary"
+            onClick={() => setShowAssign(true)}
+            type="button"
+          >
+            <Icon name="plus" size={16} />
+            Assign task
+          </button>
+        }
+      />
+
+      <section className="task-stats">
+        <article className="panel">
+          <span>TO CLEAN</span>
+          <strong>{String(pendingCount).padStart(2, "0")}</strong>
+          <small>Active room turnovers</small>
+        </article>
+        <article className="panel">
+          <span>HIGH PRIORITY</span>
+          <strong>
+            {String(
+              tasks.filter((t) => !t.done && t.priority !== "Normal").length,
+            ).padStart(2, "0")}
+          </strong>
+          <small>VIP &amp; arriving soon</small>
+        </article>
+        <article className="panel">
+          <span>GUEST-READY</span>
+          <strong>{String(17 + readyCount).padStart(2, "0")}</strong>
+          <small>{readyCount} completed this shift</small>
+        </article>
       </section>
-    </>
+
+      <section className="panel list-panel">
+        <PanelHeading
+          title="Today's room tasks"
+          subtitle="Thursday · 3 December 2026"
+          action={
+            <select
+              aria-label="Filter tasks"
+              className="filter-select"
+              onChange={(event) => setFilter(event.target.value)}
+              value={filter}
+            >
+              <option value="All tasks">All tasks</option>
+              <option value="Pending">Pending</option>
+              <option value="High priority">High priority</option>
+              <option value="Ready">Completed</option>
+            </select>
+          }
+        />
+        <div className="task-list">
+          {visible.map((task) => (
+            <article className="task-row" key={task.id}>
+              <span className="task-room">{task.room}</span>
+              <span className="task-description">
+                <strong>{task.task}</strong>
+                <small>
+                  {task.name} · Attendant: {task.assigned}
+                </small>
+              </span>
+              <span
+                className={`priority priority-${task.priority.toLowerCase()}`}
+              >
+                {task.priority}
+              </span>
+              <span className="task-time">
+                <Icon name="clock" size={14} />
+                {task.time}
+              </span>
+              <button
+                className={
+                  task.done ? "row-action task-done" : "row-action solid-action"
+                }
+                onClick={() => onToggleTask(task.id)}
+                type="button"
+              >
+                {task.done ? "Ready ✓" : "Mark ready"}
+              </button>
+            </article>
+          ))}
+          {visible.length === 0 && (
+            <p className="no-results">No housekeeping tasks match this view.</p>
+          )}
+        </div>
+      </section>
+
+      <DialogModal
+        labelledBy="assign-task-title"
+        onClose={() => setShowAssign(false)}
+        open={showAssign}
+      >
+        <div className="dialog-heading">
+          <div>
+            <p className="eyebrow">HOUSEKEEPING DISPATCH</p>
+            <h1 id="assign-task-title">Assign room task</h1>
+            <p>Schedule a cleaning, turndown, or maintenance check.</p>
+          </div>
+          <button
+            aria-label="Close dialog"
+            className="icon-button"
+            onClick={() => setShowAssign(false)}
+            type="button"
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <form className="reservation-form" onSubmit={handleAssignSubmit}>
+          <div className="form-grid">
+            <label>
+              Room number
+              <input autoFocus name="room" placeholder="e.g. 502" required />
+            </label>
+            <label>
+              Suite category
+              <select name="name">
+                <option>Deluxe Room</option>
+                <option>Grand Deluxe</option>
+                <option>Junior Suite</option>
+                <option>Executive Suite</option>
+                <option>Presidential Suite</option>
+              </select>
+            </label>
+          </div>
+          <label>
+            Task description
+            <input
+              name="task"
+              placeholder="e.g. Express arrival refresh & welcome tea"
+              required
+            />
+          </label>
+          <div className="form-grid">
+            <label>
+              Attendant
+              <input defaultValue="Maya S." name="assigned" required />
+            </label>
+            <label>
+              Due time
+              <input defaultValue="Due 02:30 PM" name="time" required />
+            </label>
+          </div>
+          <label>
+            Priority
+            <select defaultValue="High" name="priority">
+              <option value="High">High</option>
+              <option value="Normal">Normal</option>
+              <option value="Attention">Attention</option>
+            </select>
+          </label>
+          <div className="dialog-actions">
+            <button
+              className="button button-quiet"
+              onClick={() => setShowAssign(false)}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button className="button button-primary" type="submit">
+              Dispatch task
+            </button>
+          </div>
+        </form>
+      </DialogModal>
+    </div>
   );
 }
 
-function PaymentsPage({ search }: { search: string }) {
-  const payments = [
-    ["TX-9134", "Nadia Putri", "Room 402 · 3 nights", "IDR 18,900,000", "Card · Visa", "Paid"],
-    ["TX-9132", "Michael Tan", "Room 305 · 2 nights", "IDR 8,400,000", "Bank transfer", "Paid"],
-    ["TX-9128", "Daniel Wijaya", "Room 801 · 5 nights", "IDR 70,000,000", "Card · Mastercard", "Pending"],
-    ["TX-9123", "Grace Lim", "Room 605 · 2 nights", "IDR 11,000,000", "Cash", "Paid"],
-  ];
-  const visible = payments.filter((payment) => payment.join(" ").toLowerCase().includes(search.toLowerCase()));
+function PaymentsPage({
+  property,
+  payments,
+  search,
+  onAddPayment,
+  onMarkPaid,
+}: {
+  property: PropertyInfo;
+  payments: PaymentRecord[];
+  search: string;
+  onAddPayment: (payment: PaymentRecord) => void;
+  onMarkPaid: (id: string) => void;
+}) {
+  const [methodFilter, setMethodFilter] = useState("All methods");
+  const [showRecord, setShowRecord] = useState(false);
+
+  const visible = payments.filter((p) => {
+    const matchesSearch =
+      `${p.id} ${p.guest} ${p.description} ${p.method} ${p.status}`
+        .toLowerCase()
+        .includes(search.toLowerCase());
+    const matchesMethod =
+      methodFilter === "All methods" ||
+      p.method.toLowerCase().includes(methodFilter.toLowerCase());
+    return matchesSearch && matchesMethod;
+  });
+
+  const collected = payments
+    .filter((p) => p.status === "Paid")
+    .reduce((sum, p) => sum + p.amountNum, 0);
+  const outstanding = payments
+    .filter((p) => p.status === "Pending")
+    .reduce((sum, p) => sum + p.amountNum, 0);
+
+  const handleRecord = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const amountNum = Number(form.get("amountNum")) || 5_500_000;
+    onAddPayment({
+      id: nextCode("TX", 9200),
+      guest: String(form.get("guest")).trim(),
+      description: String(form.get("description")).trim(),
+      amountNum,
+      amount: formatIDRFull(amountNum),
+      method: form.get("method") as PaymentRecord["method"],
+      status: form.get("status") as PaymentRecord["status"],
+      timestamp: "Dec 3, 2026 · Just now",
+    });
+    setShowRecord(false);
+  };
+
   return (
-    <>
-      <PageHeader title="Payments" subtitle="A clear picture of every transaction." action={<button className="button button-primary" disabled type="button"><Icon name="plus" size={16} />Record payment</button>} />
-      <section className="payment-metrics"><article className="panel"><span>COLLECTED TODAY</span><strong>IDR 24.8M</strong><small className="positive">↑ 12.6% from yesterday</small></article><article className="panel"><span>OUTSTANDING</span><strong>IDR 8.2M</strong><small>Across 5 reservations</small></article><article className="panel"><span>TRANSACTIONS</span><strong>32</strong><small>3 payment methods</small></article></section>
-      <section className="panel list-panel"><div className="list-toolbar"><div><h2 className="inline-panel-title">Recent transactions</h2><p className="toolbar-subtitle">Payments received at Cortevas Jakarta.</p></div><button className="filter-select" disabled type="button">All methods <Icon name="chevron" size={14} /></button></div>
-        <div className="table-scroll"><table className="data-table full-table"><thead><tr><th>TRANSACTION</th><th>GUEST</th><th>DESCRIPTION</th><th>AMOUNT</th><th>METHOD</th><th>STATUS</th></tr></thead><tbody>{visible.map((payment) => <tr key={payment[0]}><td>{payment[0]}<small>Dec 3, 2026 · 09:42 AM</small></td><td><span className="guest-name">{payment[1]}</span></td><td>{payment[2]}</td><td>{payment[3]}</td><td>{payment[4]}</td><td><Status value={payment[5]} /></td></tr>)}{visible.length === 0 && <tr><td className="no-results" colSpan={6}>No payments match your search.</td></tr>}</tbody></table></div>
+    <div className="animate-in">
+      <PageHeader
+        eyebrow={`${property.name.toUpperCase()} · FOLIO & BILLING`}
+        title="Payments"
+        subtitle="Track settlements, deposits, and pending guest folios."
+        action={
+          <button
+            className="button button-primary"
+            onClick={() => setShowRecord(true)}
+            type="button"
+          >
+            <Icon name="plus" size={16} />
+            Record payment
+          </button>
+        }
+      />
+
+      <section className="payment-metrics">
+        <article className="panel">
+          <span>COLLECTED</span>
+          <strong>{formatIDRShort(collected)}</strong>
+          <small className="positive">↑ 12.6% vs. yesterday</small>
+        </article>
+        <article className="panel">
+          <span>OUTSTANDING</span>
+          <strong>{formatIDRShort(outstanding)}</strong>
+          <small>
+            Across {payments.filter((p) => p.status === "Pending").length}{" "}
+            pending folios
+          </small>
+        </article>
+        <article className="panel">
+          <span>TRANSACTIONS</span>
+          <strong>{payments.length}</strong>
+          <small>Cards, VA Transfer, QRIS &amp; Cash</small>
+        </article>
       </section>
-    </>
+
+      <section className="panel list-panel">
+        <div className="list-toolbar">
+          <div>
+            <h2 className="inline-panel-title">Recent transactions</h2>
+            <p className="toolbar-subtitle">
+              Payments received at {property.name}.
+            </p>
+          </div>
+          <select
+            aria-label="Filter by payment method"
+            className="filter-select"
+            onChange={(event) => setMethodFilter(event.target.value)}
+            value={methodFilter}
+          >
+            <option value="All methods">All methods</option>
+            <option value="Card">Card (Visa / Mastercard)</option>
+            <option value="Bank transfer">Bank transfer</option>
+            <option value="QRIS">QRIS</option>
+            <option value="Cash">Cash</option>
+          </select>
+        </div>
+
+        <div className="table-scroll">
+          <table className="data-table full-table">
+            <thead>
+              <tr>
+                <th>TRANSACTION</th>
+                <th>GUEST</th>
+                <th>DESCRIPTION</th>
+                <th>AMOUNT</th>
+                <th>METHOD</th>
+                <th>STATUS</th>
+                <th>
+                  <span className="sr-only">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((payment) => (
+                <tr key={payment.id}>
+                  <td>
+                    {payment.id}
+                    <small>{payment.timestamp}</small>
+                  </td>
+                  <td>
+                    <span className="guest-name">{payment.guest}</span>
+                  </td>
+                  <td>{payment.description}</td>
+                  <td>
+                    <strong>{payment.amount}</strong>
+                  </td>
+                  <td>{payment.method}</td>
+                  <td>
+                    <Status value={payment.status} />
+                  </td>
+                  <td>
+                    {payment.status === "Pending" ? (
+                      <button
+                        className="row-action solid-action"
+                        onClick={() => onMarkPaid(payment.id)}
+                        type="button"
+                      >
+                        Mark paid
+                      </button>
+                    ) : (
+                      <span style={{ color: "var(--muted)", fontSize: 12 }}>
+                        Settled
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {visible.length === 0 && (
+                <tr>
+                  <td className="no-results" colSpan={7}>
+                    No payments match your search or filter.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <DialogModal
+        labelledBy="record-payment-title"
+        onClose={() => setShowRecord(false)}
+        open={showRecord}
+      >
+        <div className="dialog-heading">
+          <div>
+            <p className="eyebrow">FOLIO SETTLEMENT</p>
+            <h1 id="record-payment-title">Record payment</h1>
+            <p>Log a guest deposit or final stay settlement.</p>
+          </div>
+          <button
+            aria-label="Close dialog"
+            className="icon-button"
+            onClick={() => setShowRecord(false)}
+            type="button"
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+        <form className="reservation-form" onSubmit={handleRecord}>
+          <label>
+            Guest name
+            <input autoFocus name="guest" placeholder="e.g. Nadia Putri" required />
+          </label>
+          <label>
+            Description
+            <input
+              name="description"
+              placeholder="e.g. Room 402 · Spa & Dining Folio"
+              required
+            />
+          </label>
+          <div className="form-grid">
+            <label>
+              Amount (IDR)
+              <input
+                defaultValue="4200000"
+                min="100000"
+                name="amountNum"
+                required
+                step="50000"
+                type="number"
+              />
+            </label>
+            <label>
+              Method
+              <select defaultValue="QRIS" name="method">
+                <option value="Card · Visa">Card · Visa</option>
+                <option value="Card · Mastercard">Card · Mastercard</option>
+                <option value="Bank transfer">Bank transfer</option>
+                <option value="QRIS">QRIS</option>
+                <option value="Cash">Cash</option>
+              </select>
+            </label>
+          </div>
+          <label>
+            Status
+            <select defaultValue="Paid" name="status">
+              <option value="Paid">Paid</option>
+              <option value="Pending">Pending</option>
+            </select>
+          </label>
+          <div className="dialog-actions">
+            <button
+              className="button button-quiet"
+              onClick={() => setShowRecord(false)}
+              type="button"
+            >
+              Cancel
+            </button>
+            <button className="button button-primary" type="submit">
+              Save transaction
+            </button>
+          </div>
+        </form>
+      </DialogModal>
+    </div>
   );
 }
 
-function ReportsPage() {
-  const bars = [40, 62, 48, 77, 55, 88, 67, 73, 51, 92, 63, 81];
+function ReportsPage({ property }: { property: PropertyInfo }) {
+  const [period, setPeriod] = useState<"30d" | "90d" | "year">("year");
+  const [activeMonth, setActiveMonth] = useState<number>(9);
+
+  const datasets = {
+    "30d": {
+      gross: "IDR 248.6M",
+      occupancy: "82.4%",
+      adr: "IDR 5.1M",
+      bars: [58, 66, 61, 74, 79, 86, 82, 88, 76, 94, 85, 91],
+      labels: ["D3", "D6", "D9", "D12", "D15", "D18", "D21", "D24", "D27", "D28", "D29", "D30"],
+      sources: [
+        { name: "Direct booking", pct: 46, cls: "direct" },
+        { name: "Booking.com", pct: 26, cls: "booking" },
+        { name: "Agoda", pct: 16, cls: "agoda" },
+        { name: "Corporate & Concierge", pct: 12, cls: "other" },
+      ],
+    },
+    "90d": {
+      gross: "IDR 684.2M",
+      occupancy: "78.4%",
+      adr: "IDR 4.8M",
+      bars: [48, 62, 54, 71, 65, 84, 72, 78, 68, 90, 74, 86],
+      labels: ["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9", "W10", "W11", "W12"],
+      sources: [
+        { name: "Direct booking", pct: 42, cls: "direct" },
+        { name: "Booking.com", pct: 28, cls: "booking" },
+        { name: "Agoda", pct: 18, cls: "agoda" },
+        { name: "Corporate & Concierge", pct: 12, cls: "other" },
+      ],
+    },
+    year: {
+      gross: "IDR 2.84B",
+      occupancy: "79.8%",
+      adr: "IDR 4.9M",
+      bars: [42, 62, 48, 77, 55, 88, 67, 73, 51, 95, 68, 84],
+      labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+      sources: [
+        { name: "Direct booking", pct: 44, cls: "direct" },
+        { name: "Booking.com", pct: 27, cls: "booking" },
+        { name: "Agoda", pct: 17, cls: "agoda" },
+        { name: "Corporate & Concierge", pct: 12, cls: "other" },
+      ],
+    },
+  }[period];
+
   return (
-    <>
-      <PageHeader title="Reports" subtitle="Small insights, better stays." action={<button className="filter-select" disabled type="button">Last 30 days <Icon name="chevron" size={14} /></button>} />
-      <section className="report-metrics"><article className="panel"><span>GROSS REVENUE</span><strong>IDR 684.2M</strong><small className="positive">↑ 14.8% vs. previous period</small></article><article className="panel"><span>AVERAGE OCCUPANCY</span><strong>78.4%</strong><small className="positive">↑ 6.2% vs. previous period</small></article><article className="panel"><span>AVERAGE DAILY RATE</span><strong>IDR 4.8M</strong><small className="positive">↑ 3.1% vs. previous period</small></article></section>
+    <div className="animate-in">
+      <PageHeader
+        eyebrow={`${property.name.toUpperCase()} · PERFORMANCE ANALYTICS`}
+        title="Reports"
+        subtitle="Revenue momentum, occupancy trends, and booking channels."
+        action={
+          <select
+            aria-label="Select reporting period"
+            className="filter-select"
+            onChange={(event) =>
+              setPeriod(event.target.value as "30d" | "90d" | "year")
+            }
+            value={period}
+          >
+            <option value="30d">Last 30 days</option>
+            <option value="90d">Last 90 days</option>
+            <option value="year">Full Year 2026</option>
+          </select>
+        }
+      />
+
+      <section className="report-metrics">
+        <article className="panel">
+          <span>GROSS REVENUE</span>
+          <strong>{datasets.gross}</strong>
+          <small className="positive">↑ 14.8% vs. previous period</small>
+        </article>
+        <article className="panel">
+          <span>AVERAGE OCCUPANCY</span>
+          <strong>{datasets.occupancy}</strong>
+          <small className="positive">↑ 6.2% vs. previous period</small>
+        </article>
+        <article className="panel">
+          <span>AVERAGE DAILY RATE</span>
+          <strong>{datasets.adr}</strong>
+          <small className="positive">↑ 3.1% vs. previous period</small>
+        </article>
+      </section>
+
       <section className="report-grid">
-        <article className="panel report-panel"><PanelHeading title="Revenue overview" subtitle="Monthly revenue · IDR millions" action={<span className="chart-legend"><i /> This year</span>} />
-          <div className="bar-chart" role="img" aria-label="Monthly revenue chart showing a generally upward trend">
-            <div className="chart-axis"><span>80M</span><span>60M</span><span>40M</span><span>20M</span></div>
-            <div className="chart-columns">{bars.map((height, index) => <div className="chart-column" key={index}><span style={{ height: `${height}%` }} /><small>{["J","F","M","A","M","J","J","A","S","O","N","D"][index]}</small></div>)}</div>
+        <article className="panel report-panel">
+          <PanelHeading
+            title="Revenue overview"
+            subtitle={`Selected: ${datasets.labels[activeMonth]} · IDR ${datasets.bars[activeMonth]}M`}
+            action={
+              <span className="chart-legend">
+                <i /> Hover or click bar
+              </span>
+            }
+          />
+          <div
+            className="bar-chart"
+            role="img"
+            aria-label="Interactive revenue bar chart"
+          >
+            <div className="chart-axis">
+              <span>100M</span>
+              <span>75M</span>
+              <span>50M</span>
+              <span>25M</span>
+            </div>
+            <div className="chart-columns">
+              {datasets.bars.map((height, index) => (
+                <div className="chart-column" key={datasets.labels[index]}>
+                  <button
+                    aria-label={`${datasets.labels[index]}: IDR ${height}M`}
+                    className={`chart-bar ${
+                      activeMonth === index ? "active" : ""
+                    }`}
+                    onClick={() => setActiveMonth(index)}
+                    onMouseEnter={() => setActiveMonth(index)}
+                    style={{ height: `${height}%` }}
+                    type="button"
+                  >
+                    <span className="chart-tooltip">IDR {height}M</span>
+                  </button>
+                  <small>{datasets.labels[index]}</small>
+                </div>
+              ))}
+            </div>
           </div>
         </article>
-        <article className="panel report-panel"><PanelHeading title="Booking sources" subtitle="Where your guests find you" />
-          <div className="source-list"><div><span className="source-dot direct" />Direct booking <b>42%</b><i><span style={{ width: "42%" }} /></i></div><div><span className="source-dot booking" />Booking.com <b>28%</b><i><span style={{ width: "28%" }} /></i></div><div><span className="source-dot agoda" />Agoda <b>18%</b><i><span style={{ width: "18%" }} /></i></div><div><span className="source-dot other" />Other channels <b>12%</b><i><span style={{ width: "12%" }} /></i></div></div>
+
+        <article className="panel report-panel">
+          <PanelHeading
+            title="Booking sources"
+            subtitle="Channel mix across active reservations"
+          />
+          <div className="source-list">
+            {datasets.sources.map((src) => (
+              <div key={src.name}>
+                <span className={`source-dot ${src.cls}`} />
+                {src.name} <b>{src.pct}%</b>
+                <i>
+                  <span style={{ width: `${src.pct}%` }} />
+                </i>
+              </div>
+            ))}
+          </div>
         </article>
       </section>
-    </>
+    </div>
   );
-}
-
-function PageHeader({ title, subtitle, action }: { title: string; subtitle: string; action: React.ReactNode }) {
-  return <header className="page-heading"><div><p className="eyebrow">CORTEVAS JAKARTA · THURSDAY, 3 DECEMBER 2026</p><h1>{title}</h1><p className="heading-subtitle">{subtitle}</p></div>{action}</header>;
 }
 
 export function HotelSection({
   page,
+  property,
   search,
   reservations,
+  rooms,
+  guests,
+  tasks,
+  payments,
   onNewReservation,
   onCheckIn,
+  onCheckOut,
+  onCancelReservation,
+  onCycleRoomStatus,
+  onAddRoom,
+  onAssignGuestToRoom,
+  onAddGuest,
+  onBookForGuest,
+  onToggleTask,
+  onAddTask,
+  onAddPayment,
+  onMarkPaid,
+  onNotify,
 }: {
-  page: "Reservations" | "Rooms" | "Guests" | "Housekeeping" | "Payments" | "Reports";
+  page:
+    | "Reservations"
+    | "Rooms"
+    | "Guests"
+    | "Housekeeping"
+    | "Payments"
+    | "Reports";
+  property: PropertyInfo;
   search: string;
   reservations: Reservation[];
+  rooms: RoomItem[];
+  guests: GuestProfile[];
+  tasks: HousekeepingTask[];
+  payments: PaymentRecord[];
   onNewReservation: () => void;
   onCheckIn: (id: string) => void;
+  onCheckOut: (id: string) => void;
+  onCancelReservation: (id: string) => void;
+  onCycleRoomStatus: (number: string) => void;
+  onAddRoom: (room: RoomItem) => void;
+  onAssignGuestToRoom: (room: RoomItem) => void;
+  onAddGuest: (guest: GuestProfile) => void;
+  onBookForGuest: (guest: GuestProfile) => void;
+  onToggleTask: (id: string) => void;
+  onAddTask: (task: HousekeepingTask) => void;
+  onAddPayment: (payment: PaymentRecord) => void;
+  onMarkPaid: (id: string) => void;
+  onNotify: (title: string, detail: string) => void;
 }) {
   switch (page) {
     case "Reservations":
-      return <ReservationsPage reservations={reservations} search={search} onNewReservation={onNewReservation} onCheckIn={onCheckIn} />;
+      return (
+        <ReservationsPage
+          onCancelReservation={onCancelReservation}
+          onCheckIn={onCheckIn}
+          onCheckOut={onCheckOut}
+          onNewReservation={onNewReservation}
+          onNotify={onNotify}
+          property={property}
+          reservations={reservations}
+          search={search}
+        />
+      );
     case "Rooms":
-      return <RoomsPage search={search} />;
+      return (
+        <RoomsPage
+          onAddRoom={onAddRoom}
+          onAssignGuestToRoom={onAssignGuestToRoom}
+          onCycleRoomStatus={onCycleRoomStatus}
+          property={property}
+          rooms={rooms}
+          search={search}
+        />
+      );
     case "Guests":
-      return <GuestsPage search={search} />;
+      return (
+        <GuestsPage
+          guests={guests}
+          onAddGuest={onAddGuest}
+          onBookForGuest={onBookForGuest}
+          property={property}
+          search={search}
+        />
+      );
     case "Housekeeping":
-      return <HousekeepingPage />;
+      return (
+        <HousekeepingPage
+          onAddTask={onAddTask}
+          onToggleTask={onToggleTask}
+          property={property}
+          search={search}
+          tasks={tasks}
+        />
+      );
     case "Payments":
-      return <PaymentsPage search={search} />;
+      return (
+        <PaymentsPage
+          onAddPayment={onAddPayment}
+          onMarkPaid={onMarkPaid}
+          payments={payments}
+          property={property}
+          search={search}
+        />
+      );
     case "Reports":
-      return <ReportsPage />;
+      return <ReportsPage property={property} />;
     default:
       return null;
   }
 }
 
 export function NewReservationDialog({
+  open,
+  rooms,
+  prefillRoom,
+  prefillGuest,
   onClose,
   onCreate,
 }: {
+  open: boolean;
+  rooms: RoomItem[];
+  prefillRoom?: RoomItem | null;
+  prefillGuest?: GuestProfile | null;
   onClose: () => void;
   onCreate: (reservation: Reservation) => void;
 }) {
-  const submit = (event: FormEvent<HTMLFormElement>) => {
+  const defaultRoom = prefillRoom ?? rooms[0];
+  const [selectedRoomNum, setSelectedRoomNum] = useState(defaultRoom.number);
+  const [checkIn, setCheckIn] = useState("2026-12-03");
+  const [checkOut, setCheckOut] = useState("2026-12-06");
+
+  const activeRoom =
+    rooms.find((r) => r.number === selectedRoomNum) ?? defaultRoom;
+  const { stay, nights } = formatStayRange(checkIn, checkOut);
+  const estimatedTotal = Math.round(activeRoom.rateNum * nights * 1.11);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     onCreate({
-      id: `CV-${Math.floor(2900 + Math.random() * 100)}`,
-      guest: String(form.get("guest")),
-      email: String(form.get("email")),
-      room: String(form.get("room")),
-      type: String(form.get("type")),
-      stay: String(form.get("stay")),
+      id: nextCode("CV", 2900),
+      guest: String(form.get("guest")).trim(),
+      email: String(form.get("email")).trim(),
+      phone: String(form.get("phone") ?? "").trim() || "+62 812-0000-0000",
+      room: activeRoom.number,
+      type: activeRoom.name,
+      checkIn,
+      checkOut,
+      stay,
+      nights,
       guests: Number(form.get("guests")),
-      amount: "IDR 4.2M",
+      amountNum: estimatedTotal,
+      amount: formatIDRShort(estimatedTotal),
       status: "Confirmed",
-      arrival: "03:00 PM",
+      arrival: String(form.get("arrival")) || "02:00 PM",
+      source: form.get("source") as Reservation["source"],
+      notes: String(form.get("notes") ?? "").trim(),
     });
   };
 
   return (
-    <div className="dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section aria-labelledby="reservation-dialog-title" aria-modal="true" className="reservation-dialog" role="dialog">
-        <div className="dialog-heading"><div><p className="eyebrow">A NEW CHAPTER</p><h2 id="reservation-dialog-title">New reservation</h2><p>Make room for another wonderful stay.</p></div><button aria-label="Close dialog" className="icon-button" onClick={onClose} type="button"><Icon name="close" /></button></div>
-        <form className="reservation-form" onSubmit={submit}>
-          <label>Guest name<input autoFocus name="guest" placeholder="e.g. Maya Pratama" required /></label>
-          <label>Email address<input name="email" placeholder="guest@email.com" required type="email" /></label>
-          <div className="form-grid"><label>Room<select name="room"><option>301</option><option>402</option><option>305</option><option>801</option></select></label><label>Room type<select name="type"><option>Deluxe Room</option><option>Executive Suite</option><option>Grand Deluxe</option><option>Presidential Suite</option></select></label></div>
-          <div className="form-grid"><label>Stay dates<input name="stay" type="text" defaultValue="Dec 3 – Dec 6, 2026" required /></label><label>Guests<select name="guests"><option value="1">1 guest</option><option value="2">2 guests</option><option value="3">3 guests</option><option value="4">4 guests</option></select></label></div>
-          <div className="dialog-actions"><button className="button button-quiet" onClick={onClose} type="button">Cancel</button><button className="button button-primary" type="submit">Create reservation</button></div>
-        </form>
-      </section>
-    </div>
+    <DialogModal
+      labelledBy="reservation-dialog-title"
+      onClose={onClose}
+      open={open}
+    >
+      <div className="dialog-heading">
+        <div>
+          <p className="eyebrow">A NEW CHAPTER</p>
+          <h1 id="reservation-dialog-title">New reservation</h1>
+          <p>Instant rate calculation and live room assignment.</p>
+        </div>
+        <button
+          aria-label="Close dialog"
+          className="icon-button"
+          onClick={onClose}
+          type="button"
+        >
+          <Icon name="close" />
+        </button>
+      </div>
+      <form className="reservation-form" onSubmit={handleSubmit}>
+        <div className="form-grid">
+          <label>
+            Guest name
+            <input
+              autoFocus
+              defaultValue={prefillGuest?.name ?? ""}
+              name="guest"
+              placeholder="e.g. Maya Pratama"
+              required
+            />
+          </label>
+          <label>
+            Email address
+            <input
+              defaultValue={prefillGuest?.email ?? ""}
+              name="email"
+              placeholder="guest@email.com"
+              required
+              type="email"
+            />
+          </label>
+        </div>
+
+        <div className="form-grid">
+          <label>
+            Select Suite
+            <select
+              name="room"
+              onChange={(event) => setSelectedRoomNum(event.target.value)}
+              value={selectedRoomNum}
+            >
+              {rooms.map((room) => (
+                <option key={room.number} value={room.number}>
+                  {room.number} · {room.name} ({room.rate}/night)
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Booking Source
+            <select defaultValue="Direct booking" name="source">
+              <option value="Direct booking">Direct booking</option>
+              <option value="Booking.com">Booking.com</option>
+              <option value="Agoda">Agoda</option>
+              <option value="Corporate">Corporate</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="form-grid">
+          <label>
+            Check-in date
+            <input
+              min="2026-12-01"
+              name="checkIn"
+              onChange={(event) => setCheckIn(event.target.value)}
+              required
+              type="date"
+              value={checkIn}
+            />
+          </label>
+          <label>
+            Check-out date
+            <input
+              min={checkIn}
+              name="checkOut"
+              onChange={(event) => setCheckOut(event.target.value)}
+              required
+              type="date"
+              value={checkOut}
+            />
+          </label>
+        </div>
+
+        <div className="form-grid">
+          <label>
+            Guests
+            <select defaultValue="2" name="guests">
+              <option value="1">1 guest</option>
+              <option value="2">2 guests</option>
+              <option value="3">3 guests</option>
+              <option value="4">4 guests</option>
+            </select>
+          </label>
+          <label>
+            Estimated arrival
+            <select defaultValue="02:00 PM" name="arrival">
+              <option value="11:00 AM">11:00 AM</option>
+              <option value="02:00 PM">02:00 PM</option>
+              <option value="04:00 PM">04:00 PM</option>
+              <option value="07:00 PM">07:00 PM</option>
+            </select>
+          </label>
+        </div>
+
+        <label>
+          Notes (optional)
+          <input
+            defaultValue={prefillGuest?.preferences ?? ""}
+            name="notes"
+            placeholder="Special requests, airport transfer, celebration..."
+          />
+        </label>
+
+        <div className="price-summary-box">
+          <div className="price-row">
+            <span>
+              {activeRoom.name} ({formatIDRFull(activeRoom.rateNum)} × {nights}{" "}
+              nights)
+            </span>
+            <span>{formatIDRFull(activeRoom.rateNum * nights)}</span>
+          </div>
+          <div className="price-row total">
+            <span>Estimated Total (incl. 11% tax)</span>
+            <strong>{formatIDRFull(estimatedTotal)}</strong>
+          </div>
+        </div>
+
+        <div className="dialog-actions">
+          <button
+            className="button button-quiet"
+            onClick={onClose}
+            type="button"
+          >
+            Cancel
+          </button>
+          <button className="button button-primary" type="submit">
+            Create reservation
+          </button>
+        </div>
+      </form>
+    </DialogModal>
   );
 }
