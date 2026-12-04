@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Cortevas Hotel & Residence
 
-## Getting Started
+Hotel operations dashboard built with Next.js and MySQL. Reservations, room inventory, housekeeping tasks, and staff authentication use the backend API. Guest directory, payments, notifications, and activity history are still demo data.
 
-First, run the development server:
+## Local setup with Laragon
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Start **MySQL** in Laragon. The default local connection is `127.0.0.1:3306`.
+2. In HeidiSQL or phpMyAdmin, run `database/schema.sql`, then `database/seed.sql`. The seed script inserts the current demo rooms, reservations, and housekeeping tasks without overwriting existing records.
+3. Copy `.env.example` to `.env.local`. Set the database values to match your Laragon MySQL configuration.
+4. Create a staff password hash:
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+   ```powershell
+   npm run auth:hash
+   ```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+   Copy the printed `STAFF_PASSWORD_HASH=...` value into `.env.local`, then set `STAFF_EMAIL` to the email used to sign in.
+5. Generate a session secret and put it in `.env.local`:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   ```powershell
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+   ```
 
-## Learn More
+6. Start the app:
 
-To learn more about Next.js, take a look at the following resources:
+   ```powershell
+   npm run dev
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+   Open `http://localhost:3000` and sign in with the staff email and password configured above.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Keep `.env.local` private; it is excluded from Git. The staff session is stored in an HTTP-only, signed cookie and expires after eight hours.
 
-## Deploy on Vercel
+## API routes
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout`
+- `GET|POST /api/reservations`, `PATCH /api/reservations/[id]`
+- `GET|POST /api/rooms`, `PATCH /api/rooms/[number]`
+- `GET|POST /api/housekeeping`, `PATCH /api/housekeeping/[id]`
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Operational endpoints require an authenticated staff session. Reservation status changes and their room/housekeeping effects are committed together in MySQL transactions.

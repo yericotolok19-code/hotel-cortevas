@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Icon } from "@/components/icons";
 import { BookingShowcase } from "@/components/booking-showcase";
@@ -11,15 +11,10 @@ import {
 } from "@/components/hotel-pages";
 import {
   formatIDRFull,
-  formatIDRShort,
-  formatStayRange,
   initialActivities,
   initialGuests,
   initialNotifications,
   initialPayments,
-  initialReservations,
-  initialRooms,
-  initialTasks,
   nextCode,
   properties,
   type ActivityItem,
@@ -32,6 +27,7 @@ import {
   type Reservation,
   type RoomItem,
 } from "@/components/hotel-data";
+import { apiRequest } from "@/lib/api-client";
 
 const opsNavigation: { label: Exclude<PageKey, "Book a Stay">; icon: string }[] = [
   { label: "Dashboard", icon: "grid" },
@@ -50,9 +46,18 @@ type ToastState = {
   onAction?: () => void;
 } | null;
 
+function loadOperationalData() {
+  return Promise.all([
+    apiRequest<Reservation[]>("/api/reservations"),
+    apiRequest<RoomItem[]>("/api/rooms"),
+    apiRequest<HousekeepingTask[]>("/api/housekeeping"),
+  ]);
+}
+
 function Sidebar({
   activePage,
   activeProperty,
+  staffEmail,
   reservationCount,
   onSelectProperty,
   onNavigate,
@@ -60,6 +65,7 @@ function Sidebar({
 }: {
   activePage: PageKey;
   activeProperty: PropertyInfo;
+  staffEmail: string;
   reservationCount: number;
   onSelectProperty: (property: PropertyInfo) => void;
   onNavigate: (page: PageKey) => void;
@@ -183,8 +189,8 @@ function Sidebar({
             width={36}
           />
           <span className="profile-copy">
-            <strong>Rania Adinata</strong>
-            <small>Front Desk Lead</small>
+            <strong>{staffEmail}</strong>
+            <small>Authenticated staff</small>
           </span>
           <Icon name="logout" size={16} />
         </button>
@@ -199,11 +205,10 @@ export default function HotelApp() {
     properties[0],
   );
   const [search, setSearch] = useState("");
-  const [reservations, setReservations] =
-    useState<Reservation[]>(initialReservations);
-  const [rooms, setRooms] = useState<RoomItem[]>(initialRooms);
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [rooms, setRooms] = useState<RoomItem[]>([]);
   const [guests, setGuests] = useState<GuestProfile[]>(initialGuests);
-  const [tasks, setTasks] = useState<HousekeepingTask[]>(initialTasks);
+  const [tasks, setTasks] = useState<HousekeepingTask[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>(initialPayments);
   const [activities, setActivities] =
     useState<ActivityItem[]>(initialActivities);
@@ -214,11 +219,80 @@ export default function HotelApp() {
   const [prefillRoom, setPrefillRoom] = useState<RoomItem | null>(null);
   const [prefillGuest, setPrefillGuest] = useState<GuestProfile | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [signedIn, setSignedIn] = useState(true);
+  const [signedIn, setSignedIn] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [staffEmail, setStaffEmail] = useState("");
+  const [dataLoading, setDataLoading] = useState(true);
+  const [dataError, setDataError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
 
   const searchInput = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const refreshHotelData = useCallback(async () => {
+    try {
+      const [nextReservations, nextRooms, nextTasks] =
+        await loadOperationalData();
+      setReservations(nextReservations);
+      setRooms(nextRooms);
+      setTasks(nextTasks);
+      setDataError(null);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Could not load hotel data.";
+      setDataError(message);
+      throw error;
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ authenticated: boolean; email: string | null }>(
+      "/api/auth/session",
+    )
+      .then((session) => {
+        if (!active) return;
+        setStaffEmail(session.email ?? "");
+        setSignedIn(session.authenticated);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setDataError(
+          error instanceof Error ? error.message : "Could not check the staff session.",
+        );
+      })
+      .finally(() => {
+        if (active) setAuthReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    let active = true;
+    loadOperationalData()
+      .then(([nextReservations, nextRooms, nextTasks]) => {
+        if (!active) return;
+        setReservations(nextReservations);
+        setRooms(nextRooms);
+        setTasks(nextTasks);
+        setDataError(null);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setDataError(
+          error instanceof Error ? error.message : "Could not load hotel data.",
+        );
+      })
+      .finally(() => {
+        if (active) setDataLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [signedIn]);
 
   const showToast = (
     title: string,
@@ -278,38 +352,42 @@ export default function HotelApp() {
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
 
-  const createReservation = (reservation: Reservation) => {
-    setReservations((items) => [reservation, ...items]);
-    setRooms((items) =>
-      items.map((room) =>
-        room.number === reservation.room
-          ? { ...room, status: "Reserved" }
-          : room,
-      ),
-    );
-    pushActivity(
-      "RA",
-      "wine",
-      "Rania Adinata",
-      `created reservation ${reservation.id} for ${reservation.guest} (Room ${reservation.room})`,
-      "BOOKING",
-    );
-    pushNotification(
-      "New reservation created",
-      `${reservation.guest} · Room ${reservation.room} (${reservation.stay})`,
-    );
-    setShowNewReservation(false);
-    setPrefillRoom(null);
-    setPrefillGuest(null);
-    showToast(
-      `Reservation ${reservation.id} confirmed`,
-      `${reservation.guest} assigned to Room ${reservation.room}.`,
-      "View list",
-      () => setActivePage("Reservations"),
-    );
+  const createReservation = async (reservation: Reservation) => {
+    try {
+      const created = await apiRequest<Reservation>("/api/reservations", {
+        method: "POST",
+        body: JSON.stringify(reservation),
+      });
+      await refreshHotelData();
+      pushActivity(
+        "RA",
+        "wine",
+        "Hotel Staff",
+        `created reservation ${created.id} for ${created.guest} (Room ${created.room})`,
+        "BOOKING",
+      );
+      pushNotification(
+        "New reservation created",
+        `${created.guest} · Room ${created.room} (${created.stay})`,
+      );
+      setShowNewReservation(false);
+      setPrefillRoom(null);
+      setPrefillGuest(null);
+      showToast(
+        `Reservation ${created.id} confirmed`,
+        `${created.guest} assigned to Room ${created.room}.`,
+        "View list",
+        () => setActivePage("Reservations"),
+      );
+    } catch (error) {
+      showToast(
+        "Could not create reservation",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
   };
 
-  const handleConfirmDirectBooking = (payload: {
+  const handleConfirmDirectBooking = async (payload: {
     guest: string;
     email: string;
     phone: string;
@@ -322,203 +400,167 @@ export default function HotelApp() {
     notes: string;
     paymentMethod: "Card · Visa" | "Bank transfer" | "QRIS";
   }) => {
-    const id = nextCode("CV", 2900);
-    const { stay, nights } = formatStayRange(payload.checkIn, payload.checkOut);
-    const newRes: Reservation = {
-      id,
-      guest: payload.guest,
-      email: payload.email,
-      phone: payload.phone,
-      room: payload.roomNumber,
-      type: payload.roomType,
-      checkIn: payload.checkIn,
-      checkOut: payload.checkOut,
-      stay,
-      nights,
-      guests: payload.guests,
-      amountNum: payload.amountNum,
-      amount: formatIDRShort(payload.amountNum),
-      status: "Confirmed",
-      arrival: "02:00 PM",
-      source: "Direct booking",
-      notes: payload.notes,
+    try {
+      const created = await apiRequest<Reservation>("/api/reservations", {
+        method: "POST",
+        body: JSON.stringify({
+          guest: payload.guest,
+          email: payload.email,
+          phone: payload.phone,
+          room: payload.roomNumber,
+          checkIn: payload.checkIn,
+          checkOut: payload.checkOut,
+          guests: payload.guests,
+          amountNum: payload.amountNum,
+          arrival: "02:00 PM",
+          source: "Direct booking",
+          notes: payload.notes,
+        }),
+      });
+      await refreshHotelData();
+      setPayments((items) => [
+        {
+          id: nextCode("TX", 9200),
+          guest: payload.guest,
+          description: `Room ${payload.roomNumber} · ${created.nights} nights (Direct)`,
+          amountNum: payload.amountNum,
+          amount: formatIDRFull(payload.amountNum),
+          method: payload.paymentMethod,
+          status: "Paid",
+          timestamp: "Just now",
+        },
+        ...items,
+      ]);
+      pushActivity(
+        payload.guest
+          .split(" ")
+          .slice(0, 2)
+          .map((p) => p[0])
+          .join("")
+          .toUpperCase(),
+        "gold",
+        payload.guest,
+        `booked ${payload.roomType} (${payload.roomNumber}) via Direct Web`,
+        "WEB BOOKING",
+      );
+      pushNotification(
+        "New Direct Website Booking",
+        `${payload.guest} booked Room ${payload.roomNumber} (${created.amount}).`,
+      );
+      showToast(
+        `Booking ${created.id} Confirmed!`,
+        `${payload.roomType} reserved for ${payload.guest}.`,
+        "Open Reservations",
+        () => setActivePage("Reservations"),
+      );
+    } catch (error) {
+      showToast(
+        "Could not confirm booking",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
+  };
+
+  const updateReservation = async (
+    id: string,
+    status: Reservation["status"],
+  ) => {
+    const target = reservations.find((reservation) => reservation.id === id);
+    if (!target) return;
+    try {
+      await apiRequest(`/api/reservations/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      await refreshHotelData();
+      const messages: Record<Reservation["status"], [string, string]> = {
+        Confirmed: [`Reservation ${id} confirmed`, "The reservation is active."],
+        "Checked in": [
+          `${target.guest} checked in`,
+          `Room ${target.room} is now marked Occupied.`,
+        ],
+        "Checked out": [
+          `${target.guest} checked out`,
+          `Room ${target.room} queued for housekeeping.`,
+        ],
+        Cancelled: [
+          `Reservation ${id} cancelled`,
+          `Room ${target.room} availability was updated.`,
+        ],
+      };
+      showToast(...messages[status]);
+    } catch (error) {
+      showToast(
+        "Could not update reservation",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
+  };
+
+  const checkIn = (id: string) => updateReservation(id, "Checked in");
+  const checkOut = (id: string) => updateReservation(id, "Checked out");
+  const cancelReservation = (id: string) => updateReservation(id, "Cancelled");
+
+  const cycleRoomStatus = async (number: string) => {
+    const room = rooms.find((item) => item.number === number);
+    if (!room) return;
+    const nextStatus: Record<RoomItem["status"], RoomItem["status"]> = {
+      Available: "Reserved",
+      Reserved: "Occupied",
+      Occupied: "Cleaning",
+      Cleaning: "Available",
+      Maintenance: "Available",
     };
-
-    setReservations((items) => [newRes, ...items]);
-    setRooms((items) =>
-      items.map((room) =>
-        room.number === payload.roomNumber
-          ? { ...room, status: "Reserved" }
-          : room,
-      ),
-    );
-    setPayments((items) => [
-      {
-        id: nextCode("TX", 9200),
-        guest: payload.guest,
-        description: `Room ${payload.roomNumber} · ${nights} nights (Direct)`,
-        amountNum: payload.amountNum,
-        amount: formatIDRFull(payload.amountNum),
-        method: payload.paymentMethod,
-        status: "Paid",
-        timestamp: "Dec 3, 2026 · Just now",
-      },
-      ...items,
-    ]);
-    pushActivity(
-      payload.guest
-        .split(" ")
-        .slice(0, 2)
-        .map((p) => p[0])
-        .join("")
-        .toUpperCase(),
-      "gold",
-      payload.guest,
-      `booked ${payload.roomType} (${payload.roomNumber}) for ${nights} nights via Direct Web`,
-      "WEB BOOKING",
-    );
-    pushNotification(
-      "New Direct Website Booking",
-      `${payload.guest} booked Room ${payload.roomNumber} (${formatIDRShort(payload.amountNum)}).`,
-    );
-    showToast(
-      `Booking ${id} Confirmed!`,
-      `${payload.roomType} reserved for ${payload.guest}.`,
-      "Open Reservations",
-      () => setActivePage("Reservations"),
-    );
+    const status = nextStatus[room.status];
+    try {
+      await apiRequest(`/api/rooms/${encodeURIComponent(number)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      await refreshHotelData();
+      pushActivity(
+        "RA",
+        "gold",
+        "Hotel Staff",
+        `updated Room ${number} status to ${status}`,
+        "ROOM STATUS",
+      );
+      showToast(`Room ${number} updated`, `Status changed to ${status}.`);
+    } catch (error) {
+      showToast(
+        "Could not update room",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
   };
 
-  const checkIn = (id: string) => {
-    const target = reservations.find((r) => r.id === id);
-    if (!target) return;
-    setReservations((items) =>
-      items.map((item) =>
-        item.id === id ? { ...item, status: "Checked in" } : item,
-      ),
-    );
-    setRooms((items) =>
-      items.map((room) =>
-        room.number === target.room ? { ...room, status: "Occupied" } : room,
-      ),
-    );
-    pushActivity(
-      "RA",
-      "wine",
-      "Rania Adinata",
-      `checked in ${target.guest} to Room ${target.room}`,
-      "CHECK-IN",
-    );
-    showToast(
-      `${target.guest} checked in`,
-      `Room ${target.room} is now marked Occupied.`,
-    );
-  };
-
-  const checkOut = (id: string) => {
-    const target = reservations.find((r) => r.id === id);
-    if (!target) return;
-    setReservations((items) =>
-      items.map((item) =>
-        item.id === id ? { ...item, status: "Checked out" } : item,
-      ),
-    );
-    setRooms((items) =>
-      items.map((room) =>
-        room.number === target.room ? { ...room, status: "Cleaning" } : room,
-      ),
-    );
-    pushActivity(
-      "RA",
-      "green",
-      "Rania Adinata",
-      `completed check-out for ${target.guest} from Room ${target.room}`,
-      "CHECK-OUT",
-    );
-    showToast(
-      `${target.guest} checked out`,
-      `Room ${target.room} queued for housekeeping.`,
-    );
-  };
-
-  const cancelReservation = (id: string) => {
-    const target = reservations.find((r) => r.id === id);
-    if (!target) return;
-    setReservations((items) =>
-      items.map((item) =>
-        item.id === id ? { ...item, status: "Cancelled" } : item,
-      ),
-    );
-    setRooms((items) =>
-      items.map((room) =>
-        room.number === target.room ? { ...room, status: "Available" } : room,
-      ),
-    );
-    pushActivity(
-      "RA",
-      "gold",
-      "Rania Adinata",
-      `cancelled reservation ${target.id} for ${target.guest}`,
-      "CANCELLED",
-    );
-    showToast(
-      `Reservation ${target.id} cancelled`,
-      `Room ${target.room} is now Available again.`,
-    );
-  };
-
-  const cycleRoomStatus = (number: string) => {
-    let nextLabel = "";
-    setRooms((items) =>
-      items.map((room) => {
-        if (room.number !== number) return room;
-        const nextStatus: Record<string, RoomItem["status"]> = {
-          Available: "Reserved",
-          Reserved: "Occupied",
-          Occupied: "Cleaning",
-          Cleaning: "Available",
-          Maintenance: "Available",
-        };
-        nextLabel = nextStatus[room.status] ?? room.status;
-        return { ...room, status: nextLabel as RoomItem["status"] };
-      }),
-    );
-    pushActivity(
-      "RA",
-      "gold",
-      "Rania Adinata",
-      `updated Room ${number} status to ${nextLabel}`,
-      "ROOM STATUS",
-    );
-    showToast(`Room ${number} updated`, `Status changed to ${nextLabel}.`);
-  };
-
-  const toggleTask = (id: string) => {
+  const toggleTask = async (id: string) => {
     const target = tasks.find((t) => t.id === id);
     if (!target) return;
     const nextDone = !target.done;
-    setTasks((items) =>
-      items.map((task) => (task.id === id ? { ...task, done: nextDone } : task)),
-    );
-    if (nextDone) {
-      setRooms((items) =>
-        items.map((room) =>
-          room.number === target.room &&
-          (room.status === "Cleaning" || room.status === "Maintenance")
-            ? { ...room, status: "Available" }
-            : room,
-        ),
-      );
-      pushActivity(
-        "HK",
-        "green",
-        target.assigned,
-        `marked Room ${target.room} guest-ready`,
-        "HOUSEKEEPING",
-      );
+    try {
+      await apiRequest(`/api/housekeeping/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ done: nextDone }),
+      });
+      await refreshHotelData();
+      if (nextDone) {
+        pushActivity(
+          "HK",
+          "green",
+          target.assigned,
+          `marked Room ${target.room} guest-ready`,
+          "HOUSEKEEPING",
+        );
+        showToast(
+          `Room ${target.room} ready`,
+          `Task completed by ${target.assigned}.`,
+        );
+      }
+    } catch (error) {
       showToast(
-        `Room ${target.room} ready`,
-        `Task completed by ${target.assigned}.`,
+        "Could not update housekeeping task",
+        error instanceof Error ? error.message : "Please try again.",
       );
     }
   };
@@ -528,14 +570,89 @@ export default function HotelApp() {
     (r) => r.status === "Confirmed" || r.status === "Checked in",
   ).length;
 
+  const handleSignIn = async (email: string, password: string) => {
+    const session = await apiRequest<{ authenticated: boolean; email: string }>(
+      "/api/auth/login",
+      {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      },
+    );
+    setStaffEmail(session.email);
+    setDataLoading(true);
+    setDataError(null);
+    setActivePage("Book a Stay");
+    setSignedIn(true);
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await apiRequest("/api/auth/logout", { method: "POST" });
+      setSignedIn(false);
+      setStaffEmail("");
+      setDataLoading(false);
+      setDataError(null);
+    } catch (error) {
+      setDataError(
+        error instanceof Error ? error.message : "Could not sign out.",
+      );
+    }
+  };
+
+  if (!authReady) {
+    return (
+      <main className="auth-loading" role="status">
+        Checking staff session…
+      </main>
+    );
+  }
+
   if (!signedIn) {
     return (
       <LoginPage
-        onSignIn={() => {
-          setActivePage("Book a Stay");
-          setSignedIn(true);
-        }}
+        initialError={dataError}
+        onSignIn={handleSignIn}
       />
+    );
+  }
+
+  if (dataLoading) {
+    return (
+      <main className="auth-loading" role="status">
+        Loading hotel data…
+      </main>
+    );
+  }
+
+  if (dataError) {
+    return (
+      <main className="auth-loading" role="alert">
+        <section className="panel" style={{ maxWidth: 480, padding: 28 }}>
+          <h1>Could not load hotel data</h1>
+          <p>{dataError}</p>
+          <div className="dialog-actions">
+            <button
+              className="button button-secondary"
+              onClick={() => void handleSignOut()}
+              type="button"
+            >
+              Sign out
+            </button>
+            <button
+              className="button button-primary"
+              onClick={() => {
+                setDataLoading(true);
+                refreshHotelData()
+                  .catch(() => undefined)
+                  .finally(() => setDataLoading(false));
+              }}
+              type="button"
+            >
+              Retry
+            </button>
+          </div>
+        </section>
+      </main>
     );
   }
 
@@ -544,6 +661,7 @@ export default function HotelApp() {
       <Sidebar
         activePage={activePage}
         activeProperty={activeProperty}
+        staffEmail={staffEmail}
         onNavigate={(page) => {
           setActivePage(page);
           setNotifOpen(false);
@@ -552,9 +670,7 @@ export default function HotelApp() {
           setActiveProperty(prop);
           showToast("Property switched", `Now viewing ${prop.name}.`);
         }}
-        onSignOut={() => {
-          setSignedIn(false);
-        }}
+        onSignOut={() => void handleSignOut()}
         reservationCount={activeReservationsCount}
       />
 
@@ -709,19 +825,44 @@ export default function HotelApp() {
                 );
                 showToast("Payment recorded", `${payment.id} saved.`);
               }}
-              onAddRoom={(room) => {
-                setRooms((items) => [room, ...items]);
-                showToast(
-                  `Suite ${room.number} added`,
-                  `${room.name} is now available for booking.`,
-                );
+              onAddRoom={async (room) => {
+                try {
+                  await apiRequest<RoomItem>("/api/rooms", {
+                    method: "POST",
+                    body: JSON.stringify(room),
+                  });
+                  await refreshHotelData();
+                  showToast(
+                    `Suite ${room.number} added`,
+                    `${room.name} is now available for booking.`,
+                  );
+                } catch (error) {
+                  showToast(
+                    "Could not add room",
+                    error instanceof Error ? error.message : "Please try again.",
+                  );
+                }
               }}
-              onAddTask={(task) => {
-                setTasks((items) => [task, ...items]);
-                showToast(
-                  `Task dispatched`,
-                  `Room ${task.room} assigned to ${task.assigned}.`,
-                );
+              onAddTask={async (task) => {
+                try {
+                  const created = await apiRequest<HousekeepingTask>("/api/housekeeping", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      ...task,
+                      id: undefined,
+                    }),
+                  });
+                  await refreshHotelData();
+                  showToast(
+                    "Task dispatched",
+                    `Room ${created.room} assigned to ${created.assigned}.`,
+                  );
+                } catch (error) {
+                  showToast(
+                    "Could not dispatch task",
+                    error instanceof Error ? error.message : "Please try again.",
+                  );
+                }
               }}
               onAssignGuestToRoom={(room) => {
                 setPrefillRoom(room);
@@ -810,8 +951,18 @@ export default function HotelApp() {
   );
 }
 
-function LoginPage({ onSignIn }: { onSignIn: () => void }) {
+function LoginPage({
+  initialError,
+  onSignIn,
+}: {
+  initialError: string | null;
+  onSignIn: (email: string, password: string) => Promise<void>;
+}) {
   const [showHelp, setShowHelp] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   return (
     <main className="login-screen">
@@ -846,7 +997,15 @@ function LoginPage({ onSignIn }: { onSignIn: () => void }) {
           className="login-form"
           onSubmit={(event) => {
             event.preventDefault();
-            onSignIn();
+            setLoginError(null);
+            setSubmitting(true);
+            onSignIn(email, password)
+              .catch((error: unknown) => {
+                setLoginError(
+                  error instanceof Error ? error.message : "Sign-in failed.",
+                );
+              })
+              .finally(() => setSubmitting(false));
           }}
         >
           <p className="eyebrow">WELCOME BACK</p>
@@ -858,27 +1017,25 @@ function LoginPage({ onSignIn }: { onSignIn: () => void }) {
             Email address
             <input
               autoComplete="username"
-              defaultValue="rania.adinata@cortevas.com"
+              onChange={(event) => setEmail(event.target.value)}
               placeholder="you@cortevas.com"
               required
               type="email"
+              value={email}
             />
           </label>
           <label>
             Password
             <input
               autoComplete="current-password"
-              defaultValue="cortevas2026"
+              onChange={(event) => setPassword(event.target.value)}
               placeholder="Enter your password"
               required
               type="password"
+              value={password}
             />
           </label>
           <div className="login-options">
-            <label className="remember-option">
-              <input defaultChecked type="checkbox" />
-              Remember me
-            </label>
             <button
               className="login-help-btn"
               onClick={() => setShowHelp((prev) => !prev)}
@@ -889,15 +1046,23 @@ function LoginPage({ onSignIn }: { onSignIn: () => void }) {
           </div>
           {showHelp && (
             <div className="login-help-banner">
-              Demo workspace is unlocked — click <strong>Sign in</strong> below
-              with the pre-filled staff credentials.
+              Contact your system administrator to reset your staff password.
             </div>
           )}
-          <button className="button button-primary login-submit" type="submit">
-            Sign in <Icon name="arrow" size={16} />
+          {(loginError ?? initialError) && (
+            <p className="login-error" role="alert">
+              {loginError ?? initialError}
+            </p>
+          )}
+          <button
+            className="button button-primary login-submit"
+            disabled={submitting}
+            type="submit"
+          >
+            {submitting ? "Signing in…" : "Sign in"} <Icon name="arrow" size={16} />
           </button>
           <p className="login-note">
-            Prototype access · enter any email and password
+            Staff access is managed through your local server configuration.
           </p>
         </form>
         <p className="login-legal">

@@ -63,7 +63,12 @@ export function BookingShowcase({
     const matchesCategory =
       category === "All Suites" || room.name === category;
     const matchesGuests = room.maxGuests >= guestCount;
-    return matchesSearch && matchesCategory && matchesGuests;
+    return (
+      matchesSearch &&
+      matchesCategory &&
+      matchesGuests &&
+      room.status === "Available"
+    );
   });
 
   const handleBookSubmit = (event: FormEvent<HTMLFormElement>) => {

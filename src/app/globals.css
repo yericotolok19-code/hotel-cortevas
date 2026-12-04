@@ -571,14 +571,17 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
 .topbar {
   align-items: center;
   backdrop-filter: blur(12px);
-  background: rgba(252, 250, 245, 0.85);
-  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(229, 221, 208, 0.9);
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(42, 27, 22, 0.06);
   display: flex;
-  height: 68px;
+  height: 64px;
   justify-content: space-between;
-  padding: 0 36px;
+  margin: 14px 28px 0;
+  padding: 0 24px;
   position: sticky;
-  top: 0;
+  top: 12px;
   z-index: 15;
 }
 
@@ -1157,47 +1160,55 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
 }
 
 .data-table {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0 6px;
   text-align: left;
   width: 100%;
 }
 
 .data-table th {
-  border-bottom: 1px solid var(--line);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.7px;
-  padding: 0 12px 12px;
+  letter-spacing: 0.85px;
+  padding: 0 12px 4px;
   white-space: nowrap;
 }
 
 .data-table td {
+  background: rgba(251, 249, 245, 0.82);
   border-bottom: 1px solid var(--line-soft);
+  border-top: 1px solid var(--line-soft);
   color: var(--foreground-soft);
   font-size: 13px;
-  padding: 13px 12px;
+  padding: 11px 12px;
   transition: background 140ms ease;
   white-space: nowrap;
 }
 
 .data-table tbody tr:hover td {
-  background: #fcfaf6;
+  background: #f7f2e9;
 }
 
-.data-table tr:last-child td {
-  border-bottom: 0;
+.data-table td:first-child {
+  border-left: 1px solid var(--line-soft);
+  border-radius: 10px 0 0 10px;
+}
+
+.data-table td:last-child {
+  border-radius: 0 10px 10px 0;
+  border-right: 1px solid var(--line-soft);
 }
 
 .data-table th:first-child,
 .data-table td:first-child {
-  padding-left: 0;
+  padding-left: 14px;
 }
 
 .data-table td small {
   color: var(--muted);
   display: block;
-  font-size: 11.5px;
+  font-size: 10.5px;
   margin-top: 2px;
 }
 
@@ -1286,6 +1297,16 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
   font-weight: 600;
   padding: 6px 11px;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.row-action-icon {
+  align-items: center;
+  border-radius: 9px;
+  display: inline-flex;
+  height: 32px;
+  justify-content: center;
+  padding: 0;
+  width: 32px;
 }
 
 .row-action:hover:not(:disabled) {
@@ -2906,6 +2927,35 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
   text-align: center;
 }
 
+.login-error {
+  background: var(--wine-light);
+  border: 1px solid var(--wine-border);
+  border-radius: var(--radius-sm);
+  color: var(--wine);
+  font-size: 12.5px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+}
+
+.auth-loading {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.auth-loading > .panel {
+  width: 100%;
+}
+
+.profile-copy strong {
+  max-width: 154px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .login-legal {
   color: var(--muted);
   display: flex;
@@ -2948,10 +2998,16 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
     margin-left: 236px;
   }
 
-  .topbar,
   .page-content {
     padding-left: 24px;
     padding-right: 24px;
+  }
+
+  .topbar {
+    margin-left: 20px;
+    margin-right: 20px;
+    padding-left: 20px;
+    padding-right: 20px;
   }
 
   .metric-grid {
@@ -3031,6 +3087,7 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
 
   .topbar {
     height: 58px;
+    margin: 10px 12px 0;
     padding: 0 18px;
   }
 
@@ -3047,7 +3104,9 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
 
 @media (max-width: 650px) {
   .topbar {
-    padding: 0 14px;
+    height: 54px;
+    margin: 8px 8px 0;
+    padding: 0 12px;
   }
 
   .topbar-mode-pill,

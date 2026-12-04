@@ -293,18 +293,22 @@ export function Dashboard({
                     <td>
                       <div className="row-actions-group">
                         <button
-                          className="row-action row-action-ghost"
+                          aria-label={`View details for ${item.guest}`}
+                          className="row-action row-action-icon row-action-ghost"
                           onClick={() => setSelectedRes(item)}
+                          title="View details"
                           type="button"
                         >
-                          Details
+                          <Icon name="eye" size={15} />
                         </button>
                         <button
-                          className="row-action solid-action"
+                          aria-label={`Check in ${item.guest}`}
+                          className="row-action row-action-icon solid-action"
+                          title="Check in"
                           onClick={() => onCheckIn(item.id)}
                           type="button"
                         >
-                          Check in
+                          <Icon name="check" size={15} />
                         </button>
                       </div>
                     </td>
@@ -702,28 +706,34 @@ function ReservationsPage({
                     <div className="row-actions-group">
                       {item.status === "Confirmed" && (
                         <button
-                          className="row-action solid-action"
+                          aria-label={`Check in ${item.guest}`}
+                          className="row-action row-action-icon solid-action"
                           onClick={() => onCheckIn(item.id)}
+                          title="Check in"
                           type="button"
                         >
-                          Check in
+                          <Icon name="check" size={15} />
                         </button>
                       )}
                       {item.status === "Checked in" && (
                         <button
-                          className="row-action"
+                          aria-label={`Check out ${item.guest}`}
+                          className="row-action row-action-icon"
+                          title="Check out"
                           onClick={() => onCheckOut(item.id)}
                           type="button"
                         >
-                          Check out
+                          <Icon name="exit" size={15} />
                         </button>
                       )}
                       <button
-                        className="row-action row-action-ghost"
+                        aria-label={`Open folio for ${item.guest}`}
+                        className="row-action row-action-icon row-action-ghost"
                         onClick={() => setSelected(item)}
+                        title="Open folio"
                         type="button"
                       >
-                        Folio
+                        <Icon name="card" size={15} />
                       </button>
                     </div>
                   </td>
