@@ -6,20 +6,32 @@ Hotel operations dashboard built with Next.js and MySQL. Reservations, room inve
 
 1. Start **MySQL** in Laragon. The default local connection is `127.0.0.1:3306`.
 2. In HeidiSQL or phpMyAdmin, run `database/schema.sql`, then `database/seed.sql`. The seed script inserts sample hotel records without overwriting existing data.
-3. Copy `.env.example` to `.env.local`. Set the database values to match your Laragon MySQL configuration.
-4. Create a staff password hash:
+3. Create `.env.local` with database settings that match Laragon:
+
+   ```text
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_NAME=cortevas_hotel
+   DB_USER=root
+   DB_PASSWORD=
+   SESSION_SECRET=<random string with at least 32 characters>
+   ```
+
+   Generate `SESSION_SECRET` with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Change the database values if your Laragon MySQL uses different settings. Keep `.env.local` private; it is excluded from Git.
+4. To keep the existing environment-configured operational staff login, create its password hash:
 
    ```powershell
    npm run auth:hash
    ```
 
-   Copy the printed `STAFF_PASSWORD_HASH=...` value into `.env.local`, then set `STAFF_EMAIL` to the email used to sign in.
-5. Generate a session secret and put it in `.env.local`:
+   Copy the printed `STAFF_PASSWORD_HASH=...` line into `.env.local` as-is. Its escaped dollar signs are required by Next.js environment parsing. Also set `STAFF_EMAIL`. This legacy login is optional when using the Manager account.
+5. Create the Manager login:
 
    ```powershell
-   node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+   npm run manager:setup -- manager@cortevas.com
    ```
 
+   Use the Manager's preferred email. The generated password is printed once; save it securely.
 6. Start the app:
 
    ```powershell
@@ -29,6 +41,14 @@ Hotel operations dashboard built with Next.js and MySQL. Reservations, room inve
    Open `http://localhost:3000` and sign in with the staff email and password configured above.
 
 Keep `.env.local` private; it is excluded from Git. The staff session is stored in an HTTP-only, signed cookie and expires after eight hours.
+
+## Manager dashboard
+
+The Manager role has a read-only dashboard with revenue, occupancy, reservation, housekeeping, and activity summaries. The setup command creates the `staff_users` table if needed, stores only a scrypt password hash, and prints a randomly generated initial password once. The existing environment-configured staff account keeps its operational access.
+
+The Manager account is read-only and cannot create or change operational records.
+
+Run `database/schema.sql` on existing installations to include the `staff_users` table. `npm run manager:setup` also creates that table automatically.
 
 After updating an existing installation, run `database/schema.sql` and then `database/seed.sql` again to create the guest, payment, activity, and notification tables and add their sample records. Both scripts are safe to rerun: existing records are not overwritten.
 

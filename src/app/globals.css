@@ -544,6 +544,76 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
   width: 36px;
 }
 
+.manager-avatar {
+  background: var(--wine);
+  color: #fff;
+}
+
+.manager-route-shell {
+  min-height: 100vh;
+}
+
+.manager-route-header {
+  align-items: center;
+  background: rgba(255, 253, 249, 0.96);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  min-height: 76px;
+  padding: 12px clamp(18px, 5vw, 72px);
+}
+
+.manager-route-brand {
+  margin: 0;
+}
+
+.manager-route-account {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.manager-route-identity {
+  display: grid;
+  gap: 2px;
+}
+
+.manager-route-identity strong {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.manager-route-identity small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.manager-route-content {
+  margin: 0 auto;
+  max-width: 1540px;
+  padding: 34px clamp(16px, 4vw, 56px) 40px;
+}
+
+.manager-route-error {
+  margin: 8vh auto;
+  max-width: 540px;
+  padding: 26px;
+}
+
+.manager-route-error h1 {
+  color: var(--foreground);
+  font-family: var(--font-playfair), Georgia, serif;
+  font-size: 27px;
+  font-weight: 500;
+  margin: 0 0 8px;
+}
+
+.manager-route-error p {
+  color: var(--muted);
+  margin: 0;
+}
+
 .profile-copy strong {
   color: var(--foreground);
   font-size: 13px;
@@ -1119,6 +1189,99 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
   gap: 18px;
   grid-template-columns: minmax(0, 1.65fr) minmax(300px, 0.9fr);
   margin-bottom: 18px;
+}
+
+.manager-readonly-pill {
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--foreground-soft);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 7px;
+  padding: 8px 12px;
+}
+
+.manager-readonly-pill svg {
+  color: var(--wine);
+}
+
+.manager-dashboard-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 18px;
+}
+
+.manager-dashboard-panel {
+  min-width: 0;
+  padding: 20px 22px;
+}
+
+.manager-occupancy-bar {
+  margin: 8px 0 18px;
+}
+
+.manager-task-list {
+  display: grid;
+  gap: 10px;
+}
+
+.manager-task-row {
+  align-items: center;
+  background: rgba(251, 249, 245, 0.82);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  padding: 11px 12px;
+}
+
+.manager-priority-dot {
+  background: #d6a44e;
+  border-radius: 50%;
+  flex: none;
+  height: 8px;
+  width: 8px;
+}
+
+.manager-priority-dot.priority-high,
+.manager-priority-dot.priority-attention {
+  background: #b94a51;
+}
+
+.manager-task-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.manager-task-copy strong,
+.manager-task-copy small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manager-task-copy strong {
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.manager-task-copy small {
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+.manager-empty-state {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 8px 0;
 }
 
 .panel {
@@ -3096,6 +3259,7 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
   }
 
   .dashboard-grid,
+  .manager-dashboard-grid,
   .showcase-grid,
   .report-grid {
     grid-template-columns: 1fr;
@@ -3103,6 +3267,25 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
 }
 
 @media (max-width: 650px) {
+  .manager-route-header {
+    min-height: 64px;
+    padding: 10px 14px;
+  }
+
+  .manager-route-identity {
+    max-width: 150px;
+  }
+
+  .manager-route-identity strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .manager-route-content {
+    padding: 24px 14px;
+  }
+
   .topbar {
     height: 54px;
     margin: 8px 8px 0;

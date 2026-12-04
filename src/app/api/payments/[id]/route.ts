@@ -1,5 +1,5 @@
 import type { PaymentRecord } from "@/components/hotel-data";
-import { getStaffSession } from "@/lib/auth";
+import { staffAccessError } from "@/lib/auth";
 import { apiErrorResponse, ApiError, readJsonObject, requiredText } from "@/lib/http";
 import { updatePaymentStatus } from "@/lib/hotel-repository";
 
@@ -9,9 +9,8 @@ export async function PATCH(
   request: Request,
   context: RouteContext<"/api/payments/[id]">,
 ) {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError(true);
+  if (accessError) return accessError;
   try {
     const { id } = await context.params;
     const body = await readJsonObject(request);

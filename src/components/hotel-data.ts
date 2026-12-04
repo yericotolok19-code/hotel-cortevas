@@ -1,4 +1,5 @@
 export type PageKey =
+  | "Landing"
   | "Book a Stay"
   | "Dashboard"
   | "Reservations"
@@ -10,6 +11,7 @@ export type PageKey =
 
 export type BookingStatus = "Confirmed" | "Checked in" | "Checked out" | "Cancelled";
 export type RoomStatus = "Available" | "Occupied" | "Reserved" | "Cleaning" | "Maintenance";
+export type StaffRole = "staff" | "manager";
 
 export type PropertyInfo = {
   id: string;

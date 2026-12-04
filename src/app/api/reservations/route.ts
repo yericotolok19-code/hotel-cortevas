@@ -1,5 +1,5 @@
 import type { Reservation } from "@/components/hotel-data";
-import { getStaffSession } from "@/lib/auth";
+import { staffAccessError } from "@/lib/auth";
 import { apiErrorResponse, ApiError, optionalText, positiveInteger, readJsonObject, requiredText } from "@/lib/http";
 import { createReservation, listReservations, type NewReservation } from "@/lib/hotel-repository";
 
@@ -27,9 +27,8 @@ function validDate(value: string, field: string): string {
 }
 
 export async function GET() {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError();
+  if (accessError) return accessError;
   try {
     return Response.json(await listReservations());
   } catch (error) {
@@ -38,9 +37,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError(true);
+  if (accessError) return accessError;
   try {
     const body = await readJsonObject(request);
     const checkIn = validDate(requiredText(body, "checkIn", 10), "checkIn");

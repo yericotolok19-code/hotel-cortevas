@@ -1,5 +1,5 @@
 import type { PaymentRecord } from "@/components/hotel-data";
-import { getStaffSession } from "@/lib/auth";
+import { staffAccessError } from "@/lib/auth";
 import { apiErrorResponse, ApiError, readJsonObject, requiredText } from "@/lib/http";
 import { createPayment, listPayments } from "@/lib/hotel-repository";
 
@@ -13,9 +13,8 @@ const methods: PaymentRecord["method"][] = [
 const statuses: PaymentRecord["status"][] = ["Paid", "Pending"];
 
 export async function GET() {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError();
+  if (accessError) return accessError;
   try {
     return Response.json(await listPayments());
   } catch (error) {
@@ -24,9 +23,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError(true);
+  if (accessError) return accessError;
   try {
     const body = await readJsonObject(request);
     if (

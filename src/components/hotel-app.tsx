@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { BookingShowcase } from "@/components/booking-showcase";
+import { LandingPage } from "@/components/landing-page";
 import {
   Dashboard,
   HotelSection,
@@ -23,7 +25,10 @@ import {
 } from "@/components/hotel-data";
 import { apiRequest } from "@/lib/api-client";
 
-const opsNavigation: { label: Exclude<PageKey, "Book a Stay">; icon: string }[] = [
+const opsNavigation: {
+  label: Exclude<PageKey, "Book a Stay" | "Landing">;
+  icon: string;
+}[] = [
   { label: "Dashboard", icon: "grid" },
   { label: "Reservations", icon: "calendar" },
   { label: "Rooms", icon: "bed" },
@@ -198,6 +203,7 @@ function Sidebar({
 }
 
 export default function HotelApp() {
+  const router = useRouter();
   const [activePage, setActivePage] = useState<PageKey>("Book a Stay");
   const [activeProperty, setActiveProperty] = useState<PropertyInfo>(
     properties[0],
@@ -255,11 +261,19 @@ export default function HotelApp() {
 
   useEffect(() => {
     let active = true;
-    apiRequest<{ authenticated: boolean; email: string | null }>(
+    apiRequest<{
+      authenticated: boolean;
+      email: string | null;
+      role: "staff" | "manager" | null;
+    }>(
       "/api/auth/session",
     )
       .then((session) => {
         if (!active) return;
+        if (session.role === "manager") {
+          router.replace("/manager");
+          return;
+        }
         setStaffEmail(session.email ?? "");
         setSignedIn(session.authenticated);
       })
@@ -275,7 +289,7 @@ export default function HotelApp() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -601,13 +615,21 @@ export default function HotelApp() {
   ).length;
 
   const handleSignIn = async (email: string, password: string) => {
-    const session = await apiRequest<{ authenticated: boolean; email: string }>(
+    const session = await apiRequest<{
+      authenticated: boolean;
+      email: string;
+      role: "staff" | "manager";
+    }>(
       "/api/auth/login",
       {
         method: "POST",
         body: JSON.stringify({ email, password }),
       },
     );
+    if (session.role === "manager") {
+      router.replace("/manager");
+      return;
+    }
     setStaffEmail(session.email);
     setDataLoading(true);
     setDataError(null);
@@ -717,26 +739,26 @@ export default function HotelApp() {
 
           <div className="topbar-actions">
             <label className="search-box">
-              <Icon name="search" size={16} />
-              <input
-                aria-label="Search reservations, rooms, guests"
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search suites, guests..."
-                ref={searchInput}
-                value={search}
-              />
-              {search ? (
-                <button
-                  aria-label="Clear search"
-                  className="search-clear"
-                  onClick={() => setSearch("")}
-                  type="button"
-                >
-                  <Icon name="close" size={11} />
-                </button>
-              ) : (
-                <kbd>⌘ K</kbd>
-              )}
+                <Icon name="search" size={16} />
+                <input
+                  aria-label="Search reservations, rooms, guests"
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search suites, guests..."
+                  ref={searchInput}
+                  value={search}
+                />
+                {search ? (
+                  <button
+                    aria-label="Clear search"
+                    className="search-clear"
+                    onClick={() => setSearch("")}
+                    type="button"
+                  >
+                    <Icon name="close" size={11} />
+                  </button>
+                ) : (
+                  <kbd>⌘ K</kbd>
+                )}
             </label>
 
             {activePage !== "Book a Stay" && (
@@ -769,29 +791,29 @@ export default function HotelApp() {
                   <div className="notifications-header">
                     <strong>Notifications</strong>
                     <button
-                      className="text-button"
-                      onClick={() => {
-                        void apiRequest("/api/notifications", { method: "PATCH" })
-                          .then(() =>
-                            setNotifications((items) =>
-                              items.map((notification) => ({
-                                ...notification,
-                                unread: false,
-                              })),
-                            ),
-                          )
-                          .catch((error: unknown) =>
-                            showToast(
-                              "Could not update notifications",
-                              error instanceof Error
-                                ? error.message
-                                : "Please try again.",
-                            ),
-                          );
-                      }}
-                      type="button"
-                    >
-                      Mark all read
+                        className="text-button"
+                        onClick={() => {
+                          void apiRequest("/api/notifications", { method: "PATCH" })
+                            .then(() =>
+                              setNotifications((items) =>
+                                items.map((notification) => ({
+                                  ...notification,
+                                  unread: false,
+                                })),
+                              ),
+                            )
+                            .catch((error: unknown) =>
+                              showToast(
+                                "Could not update notifications",
+                                error instanceof Error
+                                  ? error.message
+                                  : "Please try again.",
+                              ),
+                            );
+                        }}
+                        type="button"
+                      >
+                        Mark all read
                     </button>
                   </div>
                   <div className="notifications-list">
@@ -820,7 +842,17 @@ export default function HotelApp() {
         </div>
 
         <div className="page-content">
-          {activePage === "Book a Stay" ? (
+          {activePage === "Landing" ? (
+            <LandingPage
+              activeProperty={activeProperty}
+              onNavigate={setActivePage}
+              onSelectProperty={(property) => {
+                setActiveProperty(property);
+                showToast("Property switched", `Now viewing ${property.name}.`);
+              }}
+              onSignOut={() => void handleSignOut()}
+            />
+          ) : activePage === "Book a Stay" ? (
             <BookingShowcase
               onConfirmBooking={handleConfirmDirectBooking}
               property={activeProperty}
@@ -986,17 +1018,17 @@ export default function HotelApp() {
       </main>
 
       <NewReservationDialog
-        key={`${prefillRoom?.number ?? "none"}-${prefillGuest?.id ?? "none"}-${showNewReservation}`}
-        onClose={() => {
-          setShowNewReservation(false);
-          setPrefillRoom(null);
-          setPrefillGuest(null);
-        }}
-        onCreate={createReservation}
-        open={showNewReservation}
-        prefillGuest={prefillGuest}
-        prefillRoom={prefillRoom}
-        rooms={rooms}
+          key={`${prefillRoom?.number ?? "none"}-${prefillGuest?.id ?? "none"}-${showNewReservation}`}
+          onClose={() => {
+            setShowNewReservation(false);
+            setPrefillRoom(null);
+            setPrefillGuest(null);
+          }}
+          onCreate={createReservation}
+          open={showNewReservation}
+          prefillGuest={prefillGuest}
+          prefillRoom={prefillRoom}
+          rooms={rooms}
       />
 
       {toast && (

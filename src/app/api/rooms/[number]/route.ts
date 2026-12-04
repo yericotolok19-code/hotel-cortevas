@@ -1,5 +1,5 @@
 import type { RoomStatus } from "@/components/hotel-data";
-import { getStaffSession } from "@/lib/auth";
+import { staffAccessError } from "@/lib/auth";
 import { apiErrorResponse, ApiError, readJsonObject, requiredText } from "@/lib/http";
 import { updateRoomStatus } from "@/lib/hotel-repository";
 
@@ -9,9 +9,8 @@ export async function PATCH(
   request: Request,
   context: RouteContext<"/api/rooms/[number]">,
 ) {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError(true);
+  if (accessError) return accessError;
   try {
     const { number } = await context.params;
     const body = await readJsonObject(request);

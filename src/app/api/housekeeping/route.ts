@@ -1,14 +1,13 @@
 import type { HousekeepingTask } from "@/components/hotel-data";
-import { getStaffSession } from "@/lib/auth";
+import { staffAccessError } from "@/lib/auth";
 import { apiErrorResponse, ApiError, readJsonObject, requiredText } from "@/lib/http";
 import { createHousekeepingTask, listHousekeepingTasks } from "@/lib/hotel-repository";
 
 const priorities: HousekeepingTask["priority"][] = ["High", "Normal", "Attention"];
 
 export async function GET() {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError();
+  if (accessError) return accessError;
   try {
     return Response.json(await listHousekeepingTasks());
   } catch (error) {
@@ -17,9 +16,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError(true);
+  if (accessError) return accessError;
   try {
     const body = await readJsonObject(request);
     const priority = requiredText(body, "priority", 20);

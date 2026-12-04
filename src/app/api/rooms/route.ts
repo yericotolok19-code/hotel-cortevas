@@ -1,14 +1,13 @@
 import type { RoomItem, RoomStatus } from "@/components/hotel-data";
-import { getStaffSession } from "@/lib/auth";
+import { staffAccessError } from "@/lib/auth";
 import { apiErrorResponse, ApiError, positiveInteger, readJsonObject, requiredText } from "@/lib/http";
 import { createRoom, listRooms } from "@/lib/hotel-repository";
 
 const statuses: RoomStatus[] = ["Available", "Occupied", "Reserved", "Cleaning", "Maintenance"];
 
 export async function GET() {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError();
+  if (accessError) return accessError;
   try {
     return Response.json(await listRooms());
   } catch (error) {
@@ -17,9 +16,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError(true);
+  if (accessError) return accessError;
   try {
     const body = await readJsonObject(request);
     if (typeof body.rateNum !== "number" || !Number.isSafeInteger(body.rateNum) || body.rateNum < 1) {

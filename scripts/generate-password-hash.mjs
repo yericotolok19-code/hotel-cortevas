@@ -50,5 +50,5 @@ if (password.length < 12) {
 } else {
   const salt = randomBytes(16).toString("hex");
   const hash = scryptSync(password, salt, 64).toString("hex");
-  console.log(`STAFF_PASSWORD_HASH=scrypt$${salt}$${hash}`);
+  console.log(`STAFF_PASSWORD_HASH=scrypt\\$${salt}\\$${hash}`);
 }

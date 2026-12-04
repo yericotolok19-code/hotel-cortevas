@@ -1,4 +1,4 @@
-import { getStaffSession } from "@/lib/auth";
+import { staffAccessError } from "@/lib/auth";
 import { apiErrorResponse, readJsonObject, requiredText } from "@/lib/http";
 import {
   createNotification,
@@ -7,9 +7,8 @@ import {
 } from "@/lib/hotel-repository";
 
 export async function GET() {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError();
+  if (accessError) return accessError;
   try {
     return Response.json(await listNotifications());
   } catch (error) {
@@ -18,9 +17,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError(true);
+  if (accessError) return accessError;
   try {
     const body = await readJsonObject(request);
     const notification = await createNotification({
@@ -34,9 +32,8 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH() {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError(true);
+  if (accessError) return accessError;
   try {
     await markAllNotificationsRead();
     return Response.json({ updated: true });

@@ -68,6 +68,258 @@ function PageHeader({
   );
 }
 
+export function ManagerDashboard({
+  property,
+  reservations,
+  rooms,
+  tasks,
+  payments,
+  activities,
+}: {
+  property: PropertyInfo;
+  reservations: Reservation[];
+  rooms: RoomItem[];
+  tasks: HousekeepingTask[];
+  payments: PaymentRecord[];
+  activities: ActivityItem[];
+}) {
+  const paidRevenue = payments
+    .filter((payment) => payment.status === "Paid")
+    .reduce((total, payment) => total + payment.amountNum, 0);
+  const occupiedCount = rooms.filter((room) => room.status === "Occupied").length;
+  const reservedCount = rooms.filter((room) => room.status === "Reserved").length;
+  const availableCount = rooms.filter((room) => room.status === "Available").length;
+  const cleaningCount = rooms.filter((room) => room.status === "Cleaning").length;
+  const maintenanceCount = rooms.filter(
+    (room) => room.status === "Maintenance",
+  ).length;
+  const occupancyPercent = rooms.length
+    ? Math.round((occupiedCount / rooms.length) * 100)
+    : 0;
+  const activeReservations = reservations.filter(
+    (reservation) =>
+      reservation.status === "Confirmed" || reservation.status === "Checked in",
+  );
+  const pendingTasks = tasks.filter((task) => !task.done);
+  const barTotal = Math.max(1, rooms.length);
+
+  return (
+    <div className="animate-in manager-dashboard">
+      <PageHeader
+        action={
+          <span className="manager-readonly-pill">
+            <Icon name="eye" size={15} />
+            Read-only overview
+          </span>
+        }
+        eyebrow={`${property.name} · MANAGEMENT`}
+        subtitle="A live snapshot of hotel performance and operations."
+        title="Manager dashboard"
+      />
+
+      <section className="metric-grid" aria-label="Manager hotel summary">
+        <article className="metric-card metric-card-featured">
+          <div className="metric-top">
+            <span className="metric-label">Paid revenue</span>
+            <span className="metric-icon">
+              <Icon name="card" />
+            </span>
+          </div>
+          <strong className="metric-value revenue-value">
+            {formatIDRShort(paidRevenue)}
+          </strong>
+          <div className="metric-foot">
+            <span>{payments.filter((payment) => payment.status === "Paid").length} paid records</span>
+          </div>
+          <div className="metric-bottom-note">Total successfully recorded payments</div>
+        </article>
+
+        <article className="metric-card">
+          <div className="metric-top">
+            <span className="metric-label">Room occupancy</span>
+            <span className="metric-icon">
+              <Icon name="bed" />
+            </span>
+          </div>
+          <strong className="metric-value">
+            {occupancyPercent}
+            <span>%</span>
+          </strong>
+          <div className="metric-foot">
+            <span>{occupiedCount} occupied</span>
+            <span className="metric-mini">{rooms.length} tracked rooms</span>
+          </div>
+          <div className="progress-track">
+            <span style={{ width: `${occupancyPercent}%` }} />
+          </div>
+        </article>
+
+        <article className="metric-card">
+          <div className="metric-top">
+            <span className="metric-label">Active reservations</span>
+            <span className="metric-icon">
+              <Icon name="calendar" />
+            </span>
+          </div>
+          <strong className="metric-value">{activeReservations.length}</strong>
+          <div className="metric-foot">
+            <span>
+              {activeReservations.filter((reservation) => reservation.status === "Confirmed").length} confirmed
+            </span>
+            <span className="metric-mini">
+              {activeReservations.filter((reservation) => reservation.status === "Checked in").length} in house
+            </span>
+          </div>
+          <div className="metric-bottom-note">Confirmed and checked-in stays</div>
+        </article>
+
+        <article className="metric-card">
+          <div className="metric-top">
+            <span className="metric-label">Open housekeeping</span>
+            <span className="metric-icon">
+              <Icon name="sparkles" />
+            </span>
+          </div>
+          <strong className="metric-value">{pendingTasks.length}</strong>
+          <div className="metric-foot">
+            <span>
+              {pendingTasks.filter((task) => task.priority === "High").length} high priority
+            </span>
+            <span className="metric-mini">{tasks.length} total tasks</span>
+          </div>
+          <div className="metric-bottom-note">Tasks awaiting completion</div>
+        </article>
+      </section>
+
+      <section className="manager-dashboard-grid">
+        <article className="panel manager-dashboard-panel">
+          <PanelHeading
+            title="Reservations"
+            subtitle={`${activeReservations.length} active stays`}
+          />
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>GUEST</th>
+                  <th>ROOM</th>
+                  <th>CHECK-IN</th>
+                  <th>STATUS</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activeReservations.slice(0, 5).map((reservation) => (
+                  <tr key={reservation.id}>
+                    <td>
+                      <span className="guest-name">{reservation.guest}</span>
+                      <small>{reservation.id}</small>
+                    </td>
+                    <td>
+                      {reservation.room}
+                      <small>{reservation.type}</small>
+                    </td>
+                    <td>{reservation.checkIn}</td>
+                    <td><Status value={reservation.status} /></td>
+                  </tr>
+                ))}
+                {activeReservations.length === 0 && (
+                  <tr>
+                    <td className="no-results" colSpan={4}>No active reservations.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article className="panel manager-dashboard-panel">
+          <PanelHeading
+            title="Room status"
+            subtitle={`${rooms.length} rooms in the current inventory`}
+          />
+          <div
+            aria-label="Room status distribution"
+            className="occupancy-bar manager-occupancy-bar"
+          >
+            <span
+              className="occupied"
+              style={{ width: `${((occupiedCount + reservedCount) / barTotal) * 100}%` }}
+              title={`Occupied or reserved: ${occupiedCount + reservedCount}`}
+            />
+            <span
+              className="available"
+              style={{ width: `${(availableCount / barTotal) * 100}%` }}
+              title={`Available: ${availableCount}`}
+            />
+            <span
+              className="cleaning"
+              style={{ width: `${(cleaningCount / barTotal) * 100}%` }}
+              title={`Cleaning: ${cleaningCount}`}
+            />
+            <span
+              className="maintenance"
+              style={{ width: `${(maintenanceCount / barTotal) * 100}%` }}
+              title={`Maintenance: ${maintenanceCount}`}
+            />
+          </div>
+          <div className="legend-grid">
+            <span><i className="legend-dot occupied-dot" />Occupied / reserved <b>{occupiedCount + reservedCount}</b></span>
+            <span><i className="legend-dot available-dot" />Available <b>{availableCount}</b></span>
+            <span><i className="legend-dot cleaning-dot" />Cleaning <b>{cleaningCount}</b></span>
+            <span><i className="legend-dot maintenance-dot" />Maintenance <b>{maintenanceCount}</b></span>
+          </div>
+        </article>
+
+        <article className="panel manager-dashboard-panel">
+          <PanelHeading
+            title="Housekeeping"
+            subtitle={`${pendingTasks.length} tasks need attention`}
+          />
+          <div className="manager-task-list">
+            {pendingTasks.slice(0, 5).map((task) => (
+              <div className="manager-task-row" key={task.id}>
+                <span className={`manager-priority-dot priority-${task.priority.toLowerCase()}`} />
+                <span className="manager-task-copy">
+                  <strong>Room {task.room} · {task.name}</strong>
+                  <small>{task.task} · {task.assigned} · {task.time}</small>
+                </span>
+                <Status value={task.priority} />
+              </div>
+            ))}
+            {pendingTasks.length === 0 && (
+              <p className="manager-empty-state">All housekeeping tasks are complete.</p>
+            )}
+          </div>
+        </article>
+
+        <article className="panel manager-dashboard-panel">
+          <PanelHeading
+            title="Recent activity"
+            subtitle="Latest updates across hotel operations"
+          />
+          <div className="activity-feed">
+            {activities.slice(0, 5).map((activity) => (
+              <div className="activity-list" key={activity.id}>
+                <span className={`activity-avatar activity-avatar-${activity.tone}`}>
+                  {activity.initials}
+                </span>
+                <p>
+                  <strong>{activity.actor}</strong> {activity.action}{" "}
+                  <small>{activity.time}</small>
+                </p>
+                <span className="activity-label">{activity.tag}</span>
+              </div>
+            ))}
+            {activities.length === 0 && (
+              <p className="manager-empty-state">No recent activity has been recorded.</p>
+            )}
+          </div>
+        </article>
+      </section>
+    </div>
+  );
+}
+
 export function Dashboard({
   property,
   reservations,

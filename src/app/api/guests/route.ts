@@ -1,5 +1,5 @@
 import type { GuestProfile } from "@/components/hotel-data";
-import { getStaffSession } from "@/lib/auth";
+import { staffAccessError } from "@/lib/auth";
 import {
   apiErrorResponse,
   ApiError,
@@ -12,9 +12,8 @@ import { createGuest, listGuests } from "@/lib/hotel-repository";
 const tiers: GuestProfile["tier"][] = ["Platinum", "Gold", "Member"];
 
 export async function GET() {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError();
+  if (accessError) return accessError;
   try {
     return Response.json(await listGuests());
   } catch (error) {
@@ -23,9 +22,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  if (!(await getStaffSession())) {
-    return Response.json({ error: "Sign in to continue." }, { status: 401 });
-  }
+  const accessError = await staffAccessError(true);
+  if (accessError) return accessError;
   try {
     const body = await readJsonObject(request);
     const email = requiredText(body, "email", 190).toLowerCase();
