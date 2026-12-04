@@ -10,12 +10,6 @@ import {
   NewReservationDialog,
 } from "@/components/hotel-pages";
 import {
-  formatIDRFull,
-  initialActivities,
-  initialGuests,
-  initialNotifications,
-  initialPayments,
-  nextCode,
   properties,
   type ActivityItem,
   type GuestProfile,
@@ -51,6 +45,10 @@ function loadOperationalData() {
     apiRequest<Reservation[]>("/api/reservations"),
     apiRequest<RoomItem[]>("/api/rooms"),
     apiRequest<HousekeepingTask[]>("/api/housekeeping"),
+    apiRequest<GuestProfile[]>("/api/guests"),
+    apiRequest<PaymentRecord[]>("/api/payments"),
+    apiRequest<ActivityItem[]>("/api/activities"),
+    apiRequest<NotificationItem[]>("/api/notifications"),
   ]);
 }
 
@@ -207,13 +205,11 @@ export default function HotelApp() {
   const [search, setSearch] = useState("");
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [rooms, setRooms] = useState<RoomItem[]>([]);
-  const [guests, setGuests] = useState<GuestProfile[]>(initialGuests);
+  const [guests, setGuests] = useState<GuestProfile[]>([]);
   const [tasks, setTasks] = useState<HousekeepingTask[]>([]);
-  const [payments, setPayments] = useState<PaymentRecord[]>(initialPayments);
-  const [activities, setActivities] =
-    useState<ActivityItem[]>(initialActivities);
-  const [notifications, setNotifications] =
-    useState<NotificationItem[]>(initialNotifications);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [activities, setActivities] = useState<ActivityItem[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
 
   const [showNewReservation, setShowNewReservation] = useState(false);
   const [prefillRoom, setPrefillRoom] = useState<RoomItem | null>(null);
@@ -231,11 +227,23 @@ export default function HotelApp() {
 
   const refreshHotelData = useCallback(async () => {
     try {
-      const [nextReservations, nextRooms, nextTasks] =
+      const [
+        nextReservations,
+        nextRooms,
+        nextTasks,
+        nextGuests,
+        nextPayments,
+        nextActivities,
+        nextNotifications,
+      ] =
         await loadOperationalData();
       setReservations(nextReservations);
       setRooms(nextRooms);
       setTasks(nextTasks);
+      setGuests(nextGuests);
+      setPayments(nextPayments);
+      setActivities(nextActivities);
+      setNotifications(nextNotifications);
       setDataError(null);
     } catch (error) {
       const message =
@@ -273,11 +281,23 @@ export default function HotelApp() {
     if (!signedIn) return;
     let active = true;
     loadOperationalData()
-      .then(([nextReservations, nextRooms, nextTasks]) => {
+      .then(([
+        nextReservations,
+        nextRooms,
+        nextTasks,
+        nextGuests,
+        nextPayments,
+        nextActivities,
+        nextNotifications,
+      ]) => {
         if (!active) return;
         setReservations(nextReservations);
         setRooms(nextRooms);
         setTasks(nextTasks);
+        setGuests(nextGuests);
+        setPayments(nextPayments);
+        setActivities(nextActivities);
+        setNotifications(nextNotifications);
         setDataError(null);
       })
       .catch((error: unknown) => {
@@ -314,31 +334,35 @@ export default function HotelApp() {
     action: string,
     tag: string,
   ) => {
-    setActivities((items) => [
-      {
-        id: nextCode("ACT", 10),
-        initials,
-        tone,
-        actor,
-        action,
-        time: "Just now",
-        tag,
-      },
-      ...items,
-    ]);
+    void apiRequest<ActivityItem>("/api/activities", {
+      method: "POST",
+      body: JSON.stringify({ initials, tone, actor, action, tag }),
+    })
+      .then((activity) =>
+        setActivities((items) => [activity, ...items].slice(0, 100)),
+      )
+      .catch((error: unknown) =>
+        showToast(
+          "Activity could not be saved",
+          error instanceof Error ? error.message : "Please try again.",
+        ),
+      );
   };
 
   const pushNotification = (title: string, detail: string) => {
-    setNotifications((items) => [
-      {
-        id: nextCode("N", 10),
-        title,
-        detail,
-        time: "Just now",
-        unread: true,
-      },
-      ...items,
-    ]);
+    void apiRequest<NotificationItem>("/api/notifications", {
+      method: "POST",
+      body: JSON.stringify({ title, detail }),
+    })
+      .then((notification) =>
+        setNotifications((items) => [notification, ...items].slice(0, 100)),
+      )
+      .catch((error: unknown) =>
+        showToast(
+          "Notification could not be saved",
+          error instanceof Error ? error.message : "Please try again.",
+        ),
+      );
   };
 
   useEffect(() => {
@@ -417,20 +441,26 @@ export default function HotelApp() {
           notes: payload.notes,
         }),
       });
+      try {
+        await apiRequest<PaymentRecord>("/api/payments", {
+          method: "POST",
+          body: JSON.stringify({
+            guest: payload.guest,
+            description: `Room ${payload.roomNumber} · ${created.nights} nights (Direct)`,
+            amountNum: payload.amountNum,
+            method: payload.paymentMethod,
+            status: "Paid",
+          }),
+        });
+      } catch (error) {
+        await refreshHotelData();
+        showToast(
+          "Booking confirmed; payment record failed",
+          error instanceof Error ? error.message : "The payment could not be saved.",
+        );
+        return;
+      }
       await refreshHotelData();
-      setPayments((items) => [
-        {
-          id: nextCode("TX", 9200),
-          guest: payload.guest,
-          description: `Room ${payload.roomNumber} · ${created.nights} nights (Direct)`,
-          amountNum: payload.amountNum,
-          amount: formatIDRFull(payload.amountNum),
-          method: payload.paymentMethod,
-          status: "Paid",
-          timestamp: "Just now",
-        },
-        ...items,
-      ]);
       pushActivity(
         payload.guest
           .split(" ")
@@ -740,11 +770,25 @@ export default function HotelApp() {
                     <strong>Notifications</strong>
                     <button
                       className="text-button"
-                      onClick={() =>
-                        setNotifications((items) =>
-                          items.map((n) => ({ ...n, unread: false })),
-                        )
-                      }
+                      onClick={() => {
+                        void apiRequest("/api/notifications", { method: "PATCH" })
+                          .then(() =>
+                            setNotifications((items) =>
+                              items.map((notification) => ({
+                                ...notification,
+                                unread: false,
+                              })),
+                            ),
+                          )
+                          .catch((error: unknown) =>
+                            showToast(
+                              "Could not update notifications",
+                              error instanceof Error
+                                ? error.message
+                                : "Please try again.",
+                            ),
+                          );
+                      }}
                       type="button"
                     >
                       Mark all read
@@ -803,27 +847,51 @@ export default function HotelApp() {
           ) : (
             <HotelSection
               guests={guests}
-              onAddGuest={(guest) => {
-                setGuests((items) => [guest, ...items]);
-                pushActivity(
-                  "RA",
-                  "gold",
-                  "Rania Adinata",
-                  `registered guest profile for ${guest.name}`,
-                  "GUEST CRM",
-                );
-                showToast("Guest added", `${guest.name} saved to directory.`);
+              onAddGuest={async (guest) => {
+                try {
+                  const created = await apiRequest<GuestProfile>("/api/guests", {
+                    method: "POST",
+                    body: JSON.stringify(guest),
+                  });
+                  await refreshHotelData();
+                  pushActivity(
+                    "RA",
+                    "gold",
+                    "Rania Adinata",
+                    `registered guest profile for ${created.name}`,
+                    "GUEST CRM",
+                  );
+                  showToast("Guest added", `${created.name} saved to directory.`);
+                } catch (error) {
+                  showToast(
+                    "Could not add guest",
+                    error instanceof Error ? error.message : "Please try again.",
+                  );
+                  throw error;
+                }
               }}
-              onAddPayment={(payment) => {
-                setPayments((items) => [payment, ...items]);
-                pushActivity(
-                  "RA",
-                  "green",
-                  "Rania Adinata",
-                  `recorded ${payment.amount} from ${payment.guest}`,
-                  "PAYMENT",
-                );
-                showToast("Payment recorded", `${payment.id} saved.`);
+              onAddPayment={async (payment) => {
+                try {
+                  const created = await apiRequest<PaymentRecord>("/api/payments", {
+                    method: "POST",
+                    body: JSON.stringify(payment),
+                  });
+                  await refreshHotelData();
+                  pushActivity(
+                    "RA",
+                    "green",
+                    "Rania Adinata",
+                    `recorded ${created.amount} from ${created.guest}`,
+                    "PAYMENT",
+                  );
+                  showToast("Payment recorded", `${created.id} saved.`);
+                } catch (error) {
+                  showToast(
+                    "Could not record payment",
+                    error instanceof Error ? error.message : "Please try again.",
+                  );
+                  throw error;
+                }
               }}
               onAddRoom={async (room) => {
                 try {
@@ -878,13 +946,20 @@ export default function HotelApp() {
               onCheckIn={checkIn}
               onCheckOut={checkOut}
               onCycleRoomStatus={cycleRoomStatus}
-              onMarkPaid={(id) => {
-                setPayments((items) =>
-                  items.map((p) =>
-                    p.id === id ? { ...p, status: "Paid" } : p,
-                  ),
-                );
-                showToast("Payment settled", `${id} marked as Paid.`);
+              onMarkPaid={async (id) => {
+                try {
+                  await apiRequest(`/api/payments/${encodeURIComponent(id)}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({ status: "Paid" }),
+                  });
+                  await refreshHotelData();
+                  showToast("Payment settled", `${id} marked as Paid.`);
+                } catch (error) {
+                  showToast(
+                    "Could not update payment",
+                    error instanceof Error ? error.message : "Please try again.",
+                  );
+                }
               }}
               onNewReservation={() => {
                 setPrefillRoom(null);

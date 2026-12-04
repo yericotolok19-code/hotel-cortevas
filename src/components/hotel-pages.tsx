@@ -1307,11 +1307,14 @@ function GuestsPage({
   property: PropertyInfo;
   guests: GuestProfile[];
   search: string;
-  onAddGuest: (guest: GuestProfile) => void;
+  onAddGuest: (
+    guest: Pick<GuestProfile, "name" | "email" | "phone" | "tier" | "preferences">,
+  ) => Promise<void>;
   onBookForGuest: (guest: GuestProfile) => void;
 }) {
   const [selectedGuest, setSelectedGuest] = useState<GuestProfile | null>(null);
   const [showAddGuest, setShowAddGuest] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const visible = guests.filter((guest) =>
     `${guest.name} ${guest.email} ${guest.lastReservation} ${guest.tier}`
@@ -1319,22 +1322,22 @@ function GuestsPage({
       .includes(search.toLowerCase()),
   );
 
-  const handleAddGuest = (event: FormEvent<HTMLFormElement>) => {
+  const handleAddGuest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    onAddGuest({
-      id: nextCode("G", 200),
-      name: String(form.get("name")).trim(),
-      email: String(form.get("email")).trim(),
-      phone: String(form.get("phone")).trim(),
-      lastReservation: "New",
-      stays: 0,
-      lifetimeValue: "IDR 0",
-      lastVisit: "Dec 3, 2026",
-      tier: form.get("tier") as GuestProfile["tier"],
-      preferences: String(form.get("preferences")).trim(),
-    });
-    setShowAddGuest(false);
+    setSaveError(null);
+    try {
+      await onAddGuest({
+        name: String(form.get("name")).trim(),
+        email: String(form.get("email")).trim(),
+        phone: String(form.get("phone")).trim(),
+        tier: form.get("tier") as GuestProfile["tier"],
+        preferences: String(form.get("preferences")).trim(),
+      });
+      setShowAddGuest(false);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not save guest.");
+    }
   };
 
   return (
@@ -1520,6 +1523,9 @@ function GuestsPage({
           </button>
         </div>
         <form className="reservation-form" onSubmit={handleAddGuest}>
+          {saveError && (
+            <p role="alert" style={{ color: "var(--wine)" }}>{saveError}</p>
+          )}
           <label>
             Full name
             <input autoFocus name="name" placeholder="e.g. Clara Gunawan" required />
@@ -1799,11 +1805,14 @@ function PaymentsPage({
   property: PropertyInfo;
   payments: PaymentRecord[];
   search: string;
-  onAddPayment: (payment: PaymentRecord) => void;
-  onMarkPaid: (id: string) => void;
+  onAddPayment: (
+    payment: Pick<PaymentRecord, "guest" | "description" | "amountNum" | "method" | "status">,
+  ) => Promise<void>;
+  onMarkPaid: (id: string) => Promise<void>;
 }) {
   const [methodFilter, setMethodFilter] = useState("All methods");
   const [showRecord, setShowRecord] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const visible = payments.filter((p) => {
     const matchesSearch =
@@ -1823,21 +1832,23 @@ function PaymentsPage({
     .filter((p) => p.status === "Pending")
     .reduce((sum, p) => sum + p.amountNum, 0);
 
-  const handleRecord = (event: FormEvent<HTMLFormElement>) => {
+  const handleRecord = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const amountNum = Number(form.get("amountNum")) || 5_500_000;
-    onAddPayment({
-      id: nextCode("TX", 9200),
-      guest: String(form.get("guest")).trim(),
-      description: String(form.get("description")).trim(),
-      amountNum,
-      amount: formatIDRFull(amountNum),
-      method: form.get("method") as PaymentRecord["method"],
-      status: form.get("status") as PaymentRecord["status"],
-      timestamp: "Dec 3, 2026 · Just now",
-    });
-    setShowRecord(false);
+    setSaveError(null);
+    try {
+      await onAddPayment({
+        guest: String(form.get("guest")).trim(),
+        description: String(form.get("description")).trim(),
+        amountNum,
+        method: form.get("method") as PaymentRecord["method"],
+        status: form.get("status") as PaymentRecord["status"],
+      });
+      setShowRecord(false);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not save payment.");
+    }
   };
 
   return (
@@ -1984,6 +1995,9 @@ function PaymentsPage({
           </button>
         </div>
         <form className="reservation-form" onSubmit={handleRecord}>
+          {saveError && (
+            <p role="alert" style={{ color: "var(--wine)" }}>{saveError}</p>
+          )}
           <label>
             Guest name
             <input autoFocus name="guest" placeholder="e.g. Nadia Putri" required />
@@ -2241,12 +2255,16 @@ export function HotelSection({
   onCycleRoomStatus: (number: string) => void;
   onAddRoom: (room: RoomItem) => void;
   onAssignGuestToRoom: (room: RoomItem) => void;
-  onAddGuest: (guest: GuestProfile) => void;
+  onAddGuest: (
+    guest: Pick<GuestProfile, "name" | "email" | "phone" | "tier" | "preferences">,
+  ) => Promise<void>;
   onBookForGuest: (guest: GuestProfile) => void;
   onToggleTask: (id: string) => void;
   onAddTask: (task: HousekeepingTask) => void;
-  onAddPayment: (payment: PaymentRecord) => void;
-  onMarkPaid: (id: string) => void;
+  onAddPayment: (
+    payment: Pick<PaymentRecord, "guest" | "description" | "amountNum" | "method" | "status">,
+  ) => Promise<void>;
+  onMarkPaid: (id: string) => Promise<void>;
   onNotify: (title: string, detail: string) => void;
 }) {
   switch (page) {

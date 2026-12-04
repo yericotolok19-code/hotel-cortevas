@@ -67,3 +67,56 @@ CREATE TABLE IF NOT EXISTS housekeeping_tasks (
     FOREIGN KEY (room_number) REFERENCES rooms (number)
     ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS guests (
+  id VARCHAR(24) NOT NULL,
+  name VARCHAR(120) NOT NULL,
+  email VARCHAR(190) NOT NULL,
+  phone VARCHAR(40) NOT NULL,
+  last_reservation VARCHAR(24) NOT NULL DEFAULT 'New',
+  stays SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  lifetime_value_num BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  last_visit DATE NULL,
+  tier ENUM('Platinum', 'Gold', 'Member') NOT NULL DEFAULT 'Member',
+  preferences TEXT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE INDEX idx_guests_email (email)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS payments (
+  id VARCHAR(24) NOT NULL,
+  guest VARCHAR(120) NOT NULL,
+  description VARCHAR(255) NOT NULL,
+  amount_num BIGINT UNSIGNED NOT NULL,
+  method ENUM('Card · Visa', 'Card · Mastercard', 'Bank transfer', 'QRIS', 'Cash') NOT NULL,
+  status ENUM('Paid', 'Pending') NOT NULL DEFAULT 'Pending',
+  recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  INDEX idx_payments_status_created (status, created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS activity_events (
+  id VARCHAR(24) NOT NULL,
+  initials VARCHAR(8) NOT NULL,
+  tone ENUM('wine', 'gold', 'green') NOT NULL,
+  actor VARCHAR(120) NOT NULL,
+  action VARCHAR(500) NOT NULL,
+  tag VARCHAR(60) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  INDEX idx_activity_created (created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id VARCHAR(24) NOT NULL,
+  title VARCHAR(160) NOT NULL,
+  detail VARCHAR(500) NOT NULL,
+  unread BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  INDEX idx_notifications_unread_created (unread, created_at)
+) ENGINE=InnoDB;

@@ -3,8 +3,12 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import {
   formatIDRFull,
   formatIDRShort,
+  type ActivityItem,
   type BookingStatus,
+  type GuestProfile,
   type HousekeepingTask,
+  type NotificationItem,
+  type PaymentRecord,
   type Reservation,
   type RoomItem,
   type RoomStatus,
@@ -56,8 +60,72 @@ type TaskRow = RowDataPacket & {
   done: number | boolean;
 };
 
+type GuestRow = RowDataPacket & {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  last_reservation: string;
+  stays: number;
+  lifetime_value_num: number | string;
+  last_visit: string | null;
+  tier: GuestProfile["tier"];
+  preferences: string;
+};
+
+type PaymentRow = RowDataPacket & {
+  id: string;
+  guest: string;
+  description: string;
+  amount_num: number | string;
+  method: PaymentRecord["method"];
+  status: PaymentRecord["status"];
+  recorded_at: Date | string;
+};
+
+type ActivityRow = RowDataPacket & Omit<ActivityItem, "time"> & {
+  created_at: Date | string;
+};
+
+type NotificationRow = RowDataPacket & Omit<NotificationItem, "time"> & {
+  unread: number | boolean;
+  created_at: Date | string;
+};
+
 function dateOnly(value: string | Date): string {
   return value instanceof Date ? value.toISOString().slice(0, 10) : value;
+}
+
+function formatDateLabel(value: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${value}T00:00:00Z`));
+}
+
+function formatTimestamp(value: Date | string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(value instanceof Date ? value : new Date(value)).replace(" at ", " · ");
+}
+
+function relativeTime(value: Date | string): string {
+  const minutes = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(value).getTime()) / 60_000),
+  );
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
 }
 
 function stayDetails(checkIn: string, checkOut: string) {
@@ -135,6 +203,183 @@ function mapTask(row: TaskRow): HousekeepingTask {
     priority: row.priority,
     done: Boolean(row.done),
   };
+}
+
+function mapGuest(row: GuestRow): GuestProfile {
+  const lastVisit = row.last_visit ? formatDateLabel(dateOnly(row.last_visit)) : "New";
+  const lifetimeValue = Number(row.lifetime_value_num);
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    lastReservation: row.last_reservation,
+    stays: row.stays,
+    lifetimeValue: lifetimeValue === 0 ? "IDR 0" : formatIDRShort(lifetimeValue),
+    lastVisit,
+    tier: row.tier,
+    preferences: row.preferences,
+  };
+}
+
+export async function listGuests(): Promise<GuestProfile[]> {
+  const [rows] = await getDb().execute<GuestRow[]>(
+    "SELECT * FROM guests ORDER BY created_at DESC, name ASC",
+  );
+  return rows.map(mapGuest);
+}
+
+export async function createGuest(
+  input: Pick<GuestProfile, "name" | "email" | "phone" | "tier" | "preferences">,
+): Promise<GuestProfile> {
+  const id = `G-${randomInt(100000, 1000000)}`;
+  const lastVisit = new Date().toISOString().slice(0, 10);
+  await getDb().execute(
+    `INSERT INTO guests
+     (id, name, email, phone, last_reservation, stays, lifetime_value_num, last_visit, tier, preferences)
+     VALUES (?, ?, ?, ?, 'New', 0, 0, ?, ?, ?)`,
+    [id, input.name, input.email, input.phone, lastVisit, input.tier, input.preferences],
+  );
+  return {
+    ...input,
+    id,
+    lastReservation: "New",
+    stays: 0,
+    lifetimeValue: "IDR 0",
+    lastVisit: formatDateLabel(lastVisit),
+  };
+}
+
+function mapPayment(row: PaymentRow): PaymentRecord {
+  const amountNum = Number(row.amount_num);
+  return {
+    id: row.id,
+    guest: row.guest,
+    description: row.description,
+    amountNum,
+    amount: formatIDRFull(amountNum),
+    method: row.method,
+    status: row.status,
+    timestamp: formatTimestamp(row.recorded_at),
+  };
+}
+
+export async function listPayments(): Promise<PaymentRecord[]> {
+  const [rows] = await getDb().execute<PaymentRow[]>(
+    "SELECT * FROM payments ORDER BY recorded_at DESC, created_at DESC",
+  );
+  return rows.map(mapPayment);
+}
+
+export async function createPayment(
+  input: Pick<PaymentRecord, "guest" | "description" | "amountNum" | "method" | "status">,
+): Promise<PaymentRecord> {
+  const id = `TX-${randomInt(100000, 1000000)}`;
+  const [result] = await getDb().execute<ResultSetHeader>(
+    `INSERT INTO payments (id, guest, description, amount_num, method, status)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [id, input.guest, input.description, input.amountNum, input.method, input.status],
+  );
+  const [rows] = await getDb().execute<PaymentRow[]>(
+    "SELECT * FROM payments WHERE id = ?",
+    [id],
+  );
+  if (result.affectedRows !== 1 || !rows[0]) {
+    throw new Error("PAYMENT_CREATE_FAILED");
+  }
+  return mapPayment(rows[0]);
+}
+
+export async function updatePaymentStatus(
+  id: string,
+  status: PaymentRecord["status"],
+): Promise<void> {
+  const [result] = await getDb().execute<ResultSetHeader>(
+    "UPDATE payments SET status = ? WHERE id = ?",
+    [status, id],
+  );
+  if (result.affectedRows === 0) {
+    const [rows] = await getDb().execute<RowDataPacket[]>(
+      "SELECT id FROM payments WHERE id = ?",
+      [id],
+    );
+    if (rows.length === 0) throw new ApiError("Payment not found.", 404);
+  }
+}
+
+function mapActivity(row: ActivityRow): ActivityItem {
+  return {
+    id: row.id,
+    initials: row.initials,
+    tone: row.tone,
+    actor: row.actor,
+    action: row.action,
+    time: relativeTime(row.created_at),
+    tag: row.tag,
+  };
+}
+
+export async function listActivities(): Promise<ActivityItem[]> {
+  const [rows] = await getDb().execute<ActivityRow[]>(
+    "SELECT * FROM activity_events ORDER BY created_at DESC LIMIT 100",
+  );
+  return rows.map(mapActivity);
+}
+
+export async function createActivity(
+  input: Omit<ActivityItem, "id" | "time">,
+): Promise<ActivityItem> {
+  const id = `ACT-${randomInt(100000, 1000000)}`;
+  await getDb().execute(
+    `INSERT INTO activity_events (id, initials, tone, actor, action, tag)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [id, input.initials, input.tone, input.actor, input.action, input.tag],
+  );
+  const [rows] = await getDb().execute<ActivityRow[]>(
+    "SELECT * FROM activity_events WHERE id = ?",
+    [id],
+  );
+  const activity = rows[0];
+  if (!activity) throw new Error("ACTIVITY_CREATE_FAILED");
+  return mapActivity(activity);
+}
+
+function mapNotification(row: NotificationRow): NotificationItem {
+  return {
+    id: row.id,
+    title: row.title,
+    detail: row.detail,
+    time: relativeTime(row.created_at),
+    unread: Boolean(row.unread),
+  };
+}
+
+export async function listNotifications(): Promise<NotificationItem[]> {
+  const [rows] = await getDb().execute<NotificationRow[]>(
+    "SELECT * FROM notifications ORDER BY created_at DESC LIMIT 100",
+  );
+  return rows.map(mapNotification);
+}
+
+export async function createNotification(
+  input: Pick<NotificationItem, "title" | "detail">,
+): Promise<NotificationItem> {
+  const id = `N-${randomInt(100000, 1000000)}`;
+  await getDb().execute(
+    "INSERT INTO notifications (id, title, detail, unread) VALUES (?, ?, ?, TRUE)",
+    [id, input.title, input.detail],
+  );
+  const [rows] = await getDb().execute<NotificationRow[]>(
+    "SELECT * FROM notifications WHERE id = ?",
+    [id],
+  );
+  const notification = rows[0];
+  if (!notification) throw new Error("NOTIFICATION_CREATE_FAILED");
+  return mapNotification(notification);
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await getDb().execute("UPDATE notifications SET unread = FALSE WHERE unread = TRUE");
 }
 
 export async function listRooms(): Promise<RoomItem[]> {

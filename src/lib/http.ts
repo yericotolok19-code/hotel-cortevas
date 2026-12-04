@@ -104,7 +104,7 @@ export function apiErrorResponse(error: unknown, route: string): Response {
   }
   if (code === "ER_DUP_ENTRY") {
     return Response.json(
-      { error: "That record already exists. Check its ID or room number." },
+      { error: "A record with the same unique value already exists." },
       { status: 409 },
     );
   }

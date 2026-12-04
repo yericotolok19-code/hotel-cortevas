@@ -31,3 +31,32 @@ VALUES
 ('HK-02', '218', 'Deluxe Room', 'Anniversary floral & turndown setup', 'Lina P.', 'Due 11:15 AM', 'Normal', FALSE),
 ('HK-03', '406', 'Grand Deluxe', 'Smart thermostat & AC calibration', 'Budi K.', 'Due 12:00 PM', 'Attention', FALSE),
 ('HK-04', '512', 'Deluxe Room', 'Deep refresh & linen replacement', 'Sari W.', 'Due 01:30 PM', 'Normal', TRUE);
+
+INSERT IGNORE INTO guests
+(id, name, email, phone, last_reservation, stays, lifetime_value_num, last_visit, tier, preferences)
+VALUES
+('G-101', 'Nadia Putri', 'nadia.putri@email.com', '+62 812-8840-2100', 'CV-2841', 3, 32400000, '2026-12-03', 'Gold', 'High floor, extra feather pillows, chamomile tea before sleep.'),
+('G-102', 'Michael Tan', 'michael.tan@email.com', '+62 811-2349-908', 'CV-2839', 1, 8400000, '2026-12-03', 'Member', 'Quiet desk area, early breakfast box at 06:30 AM.'),
+('G-103', 'Siti Rahmawati', 'siti.r@email.com', '+62 813-7701-5521', 'CV-2837', 5, 46200000, '2026-12-03', 'Platinum', 'Garden view, lactose-free milk, anniversary flower arrangement.'),
+('G-104', 'Daniel Wijaya', 'daniel.w@email.com', '+62 818-9920-4410', 'CV-2833', 2, 70000000, '2026-12-03', 'Platinum', 'Private chauffeur pickup, sparkling water, butler check-in in suite.'),
+('G-105', 'Grace Lim', 'grace.lim@email.com', '+65 9182 4401', 'CV-2828', 7, 58200000, '2026-12-02', 'Platinum', 'Late 2 PM check-out when available, poolside cabana reservation.');
+
+INSERT IGNORE INTO payments
+(id, guest, description, amount_num, method, status, recorded_at)
+VALUES
+('TX-9134', 'Nadia Putri', 'Room 402 · 3 nights', 18900000, 'Card · Visa', 'Paid', '2026-12-03 09:42:00'),
+('TX-9132', 'Michael Tan', 'Room 305 · 2 nights', 8400000, 'Bank transfer', 'Paid', '2026-12-03 09:15:00'),
+('TX-9128', 'Daniel Wijaya', 'Room 801 · 5 nights', 70000000, 'Card · Mastercard', 'Pending', '2026-12-03 08:50:00'),
+('TX-9123', 'Grace Lim', 'Room 605 · 2 nights', 11000000, 'QRIS', 'Paid', '2026-12-02 16:18:00');
+
+INSERT IGNORE INTO activity_events (id, initials, tone, actor, action, tag, created_at)
+VALUES
+('ACT-1', 'RA', 'wine', 'Rania Adinata', 'prepared welcome amenity for Nadia Putri in Room 402', 'VIP PREP', CURRENT_TIMESTAMP - INTERVAL 12 MINUTE),
+('ACT-2', 'MS', 'gold', 'Maya S.', 'started priority turnover for Grand Deluxe 305', 'HOUSEKEEPING', CURRENT_TIMESTAMP - INTERVAL 28 MINUTE),
+('ACT-3', 'GL', 'green', 'Grace Lim', 'settled folio TX-9123 (IDR 11.0M) via QRIS', 'PAYMENT', CURRENT_TIMESTAMP - INTERVAL 1 HOUR);
+
+INSERT IGNORE INTO notifications (id, title, detail, unread, created_at)
+VALUES
+('N-1', 'VIP Arrival in 45 mins', 'Nadia Putri (Executive Suite 402) arrives at 10:30 AM.', TRUE, CURRENT_TIMESTAMP),
+('N-2', 'Housekeeping Priority', 'Room 305 turnover due by 10:45 AM for Michael Tan.', TRUE, CURRENT_TIMESTAMP - INTERVAL 18 MINUTE),
+('N-3', 'Direct Website Booking', 'Presidential Suite 801 confirmed for Daniel Wijaya (5 nights).', FALSE, CURRENT_TIMESTAMP - INTERVAL 1 HOUR);
