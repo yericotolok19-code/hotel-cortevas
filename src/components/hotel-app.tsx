@@ -139,6 +139,16 @@ function Sidebar({
       <p className="nav-caption">GUEST EXPERIENCE</p>
       <nav className="primary-nav" aria-label="Main navigation">
         <button
+          aria-current={activePage === "Landing" ? "page" : undefined}
+          className={`nav-link ${activePage === "Landing" ? "active" : ""}`}
+          onClick={() => onNavigate("Landing")}
+          type="button"
+        >
+          <Icon name="star" size={17} />
+          <span>Landing Page</span>
+        </button>
+
+        <button
           aria-current={activePage === "Book a Stay" ? "page" : undefined}
           className={`nav-link featured-nav ${
             activePage === "Book a Stay" ? "active" : ""
@@ -222,6 +232,7 @@ export default function HotelApp() {
   const [prefillGuest, setPrefillGuest] = useState<GuestProfile | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const [showLogin, setShowLogin] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [staffEmail, setStaffEmail] = useState("");
   const [dataLoading, setDataLoading] = useState(true);
@@ -264,7 +275,7 @@ export default function HotelApp() {
     apiRequest<{
       authenticated: boolean;
       email: string | null;
-      role: "staff" | "manager" | null;
+      role: "staff" | "manager" | "admin" | null;
     }>(
       "/api/auth/session",
     )
@@ -272,6 +283,10 @@ export default function HotelApp() {
         if (!active) return;
         if (session.role === "manager") {
           router.replace("/manager");
+          return;
+        }
+        if (session.role === "admin") {
+          router.replace("/admin");
           return;
         }
         setStaffEmail(session.email ?? "");
@@ -618,7 +633,7 @@ export default function HotelApp() {
     const session = await apiRequest<{
       authenticated: boolean;
       email: string;
-      role: "staff" | "manager";
+      role: "staff" | "manager" | "admin";
     }>(
       "/api/auth/login",
       {
@@ -628,6 +643,10 @@ export default function HotelApp() {
     );
     if (session.role === "manager") {
       router.replace("/manager");
+      return;
+    }
+    if (session.role === "admin") {
+      router.replace("/admin");
       return;
     }
     setStaffEmail(session.email);
@@ -641,6 +660,7 @@ export default function HotelApp() {
     try {
       await apiRequest("/api/auth/logout", { method: "POST" });
       setSignedIn(false);
+      setShowLogin(true);
       setStaffEmail("");
       setDataLoading(false);
       setDataError(null);
@@ -660,9 +680,26 @@ export default function HotelApp() {
   }
 
   if (!signedIn) {
+    if (!showLogin) {
+      return (
+        <LandingPage
+          activeProperty={activeProperty}
+          onNavigate={(page) => {
+            setActivePage(page);
+            setShowLogin(true);
+          }}
+          onOpenLogin={() => setShowLogin(true)}
+          onSelectProperty={(property) => setActiveProperty(property)}
+          onSignOut={() => setShowLogin(true)}
+          signedIn={false}
+        />
+      );
+    }
+
     return (
       <LoginPage
         initialError={dataError}
+        onBackToLanding={() => setShowLogin(false)}
         onSignIn={handleSignIn}
       />
     );
@@ -673,6 +710,35 @@ export default function HotelApp() {
       <main className="auth-loading" role="status">
         Loading hotel data…
       </main>
+    );
+  }
+
+  if (activePage === "Landing") {
+    return (
+      <>
+        <LandingPage
+          activeProperty={activeProperty}
+          onNavigate={setActivePage}
+          onOpenLogin={() => void handleSignOut()}
+          onSelectProperty={(property) => {
+            setActiveProperty(property);
+            showToast("Property switched", `Now viewing ${property.name}.`);
+          }}
+          onSignOut={() => void handleSignOut()}
+          signedIn={true}
+        />
+        {toast && (
+          <div className="toast-banner" role="status" aria-live="polite">
+            <span className="toast-icon">
+              <Icon name="check" size={16} />
+            </span>
+            <div className="toast-copy">
+              <strong>{toast.title}</strong>
+              <span>{toast.detail}</span>
+            </div>
+          </div>
+        )}
+      </>
     );
   }
 
@@ -842,17 +908,7 @@ export default function HotelApp() {
         </div>
 
         <div className="page-content">
-          {activePage === "Landing" ? (
-            <LandingPage
-              activeProperty={activeProperty}
-              onNavigate={setActivePage}
-              onSelectProperty={(property) => {
-                setActiveProperty(property);
-                showToast("Property switched", `Now viewing ${property.name}.`);
-              }}
-              onSignOut={() => void handleSignOut()}
-            />
-          ) : activePage === "Book a Stay" ? (
+          {activePage === "Book a Stay" ? (
             <BookingShowcase
               onConfirmBooking={handleConfirmDirectBooking}
               property={activeProperty}
@@ -1060,9 +1116,11 @@ export default function HotelApp() {
 
 function LoginPage({
   initialError,
+  onBackToLanding,
   onSignIn,
 }: {
   initialError: string | null;
+  onBackToLanding: () => void;
   onSignIn: (email: string, password: string) => Promise<void>;
 }) {
   const [showHelp, setShowHelp] = useState(false);
@@ -1171,6 +1229,14 @@ function LoginPage({
           <p className="login-note">
             Staff access is managed through your local server configuration.
           </p>
+          <button
+            className="text-button"
+            onClick={onBackToLanding}
+            style={{ margin: "14px auto 0", display: "flex" }}
+            type="button"
+          >
+            ← Back to Landing Page
+          </button>
         </form>
         <p className="login-legal">
           <span>© 2026 Cortevas Hotel &amp; Residence</span>

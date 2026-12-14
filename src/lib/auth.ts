@@ -1,5 +1,6 @@
 import {
   createHmac,
+  randomBytes,
   scrypt as scryptCallback,
   timingSafeEqual,
 } from "node:crypto";
@@ -22,10 +23,16 @@ type SessionPayload = {
 type StaffAccountRow = RowDataPacket & {
   email: string;
   password_hash: string;
-  role: "manager";
+  role: StaffRole;
 };
 
 export type StaffIdentity = Pick<SessionPayload, "email" | "role">;
+
+export async function hashStaffPassword(password: string): Promise<string> {
+  const salt = randomBytes(16).toString("hex");
+  const derived = (await scrypt(password, salt, 64)) as Buffer;
+  return `scrypt$${salt}$${derived.toString("hex")}`;
+}
 
 function sessionSecret(): string | null {
   const secret = process.env.SESSION_SECRET;
@@ -34,7 +41,8 @@ function sessionSecret(): string | null {
 
 export function isStaffAuthConfigured(): boolean {
   const hasEnvironmentAccount = Boolean(
-    process.env.STAFF_EMAIL?.trim() && process.env.STAFF_PASSWORD_HASH,
+    (process.env.STAFF_EMAIL?.trim() && process.env.STAFF_PASSWORD_HASH) ||
+      (process.env.ADMIN_EMAIL?.trim() && process.env.ADMIN_PASSWORD_HASH),
   );
   const hasDatabaseConfig = Boolean(
     process.env.DB_NAME && process.env.DB_USER && process.env.DB_HOST,
@@ -85,6 +93,8 @@ export async function verifyStaffPassword(
 ): Promise<StaffIdentity | null> {
   const configuredEmail = process.env.STAFF_EMAIL?.trim().toLowerCase();
   const passwordHash = process.env.STAFF_PASSWORD_HASH;
+  const configuredAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPasswordHash = process.env.ADMIN_PASSWORD_HASH;
 
   if (!sessionSecret()) {
     throw new Error("SESSION_SECRET must contain at least 32 characters.");
@@ -98,6 +108,12 @@ export async function verifyStaffPassword(
   }
 
   const normalizedEmail = email.trim().toLowerCase();
+  if (configuredAdminEmail && adminPasswordHash && normalizedEmail === configuredAdminEmail) {
+    return (await passwordMatches(password, adminPasswordHash, "ADMIN_PASSWORD_HASH"))
+      ? { email: configuredAdminEmail, role: "admin" }
+      : null;
+  }
+
   if (configuredEmail && passwordHash && normalizedEmail === configuredEmail) {
     return (await passwordMatches(password, passwordHash, "STAFF_PASSWORD_HASH"))
       ? { email: configuredEmail, role: "staff" }
@@ -111,7 +127,7 @@ export async function verifyStaffPassword(
   const account = accounts[0];
   if (
     !account ||
-    !(await passwordMatches(password, account.password_hash, "Manager password hash"))
+    !(await passwordMatches(password, account.password_hash, "Account password hash"))
   ) {
     return null;
   }
@@ -170,7 +186,7 @@ export async function getStaffSession(): Promise<SessionPayload | null> {
       return null;
     }
     const role = session.role ?? "staff";
-    if (role !== "staff" && role !== "manager") return null;
+    if (role !== "staff" && role !== "manager" && role !== "admin") return null;
     return { email: session.email, role, expiresAt: session.expiresAt };
   } catch {
     return null;
@@ -191,6 +207,30 @@ export async function staffAccessError(
     );
   }
   return null;
+}
+
+export async function adminAccessError(): Promise<{
+  error: Response;
+  session?: never;
+} | {
+  error?: never;
+  session: SessionPayload;
+}> {
+  const session = await getStaffSession();
+  if (!session) {
+    return {
+      error: Response.json({ error: "Sign in to continue." }, { status: 401 }),
+    };
+  }
+  if (session.role !== "admin") {
+    return {
+      error: Response.json(
+        { error: "Admin access is required for this operation." },
+        { status: 403 },
+      ),
+    };
+  }
+  return { session };
 }
 
 export const staffCookieName = cookieName;

@@ -4,6 +4,7 @@ import {
   formatIDRFull,
   formatIDRShort,
   type ActivityItem,
+  type AdminUserAccount,
   type BookingStatus,
   type GuestProfile,
   type HousekeepingTask,
@@ -12,6 +13,7 @@ import {
   type Reservation,
   type RoomItem,
   type RoomStatus,
+  type StaffRole,
 } from "@/components/hotel-data";
 import { ApiError } from "@/lib/http";
 import { getDb } from "@/lib/db";
@@ -713,4 +715,516 @@ export async function updateHousekeepingTask(
 
 export function reservationAmountLabel(amount: number): string {
   return formatIDRFull(amount);
+}
+
+
+/* ---------------- Full CRUD Helpers (Admin & Staff) ---------------- */
+
+export async function updateGuest(
+  id: string,
+  input: Pick<GuestProfile, "name" | "email" | "phone" | "tier" | "preferences">,
+): Promise<GuestProfile> {
+  const [result] = await getDb().execute<ResultSetHeader>(
+    `UPDATE guests
+     SET name = ?, email = ?, phone = ?, tier = ?, preferences = ?
+     WHERE id = ?`,
+    [input.name, input.email, input.phone, input.tier, input.preferences, id],
+  );
+  if (result.affectedRows === 0) {
+    const [existing] = await getDb().execute<GuestRow[]>(
+      "SELECT * FROM guests WHERE id = ?",
+      [id],
+    );
+    if (!existing[0]) throw new ApiError("Guest not found.", 404);
+    return mapGuest(existing[0]);
+  }
+  const [rows] = await getDb().execute<GuestRow[]>(
+    "SELECT * FROM guests WHERE id = ?",
+    [id],
+  );
+  if (!rows[0]) throw new ApiError("Guest not found.", 404);
+  return mapGuest(rows[0]);
+}
+
+export async function deleteGuest(id: string): Promise<void> {
+  const [result] = await getDb().execute<ResultSetHeader>(
+    "DELETE FROM guests WHERE id = ?",
+    [id],
+  );
+  if (result.affectedRows === 0) {
+    throw new ApiError("Guest not found.", 404);
+  }
+}
+
+export async function updatePaymentDetails(
+  id: string,
+  input: Partial<
+    Pick<PaymentRecord, "guest" | "description" | "amountNum" | "method" | "status">
+  >,
+): Promise<PaymentRecord> {
+  const [existingRows] = await getDb().execute<PaymentRow[]>(
+    "SELECT * FROM payments WHERE id = ?",
+    [id],
+  );
+  const current = existingRows[0];
+  if (!current) throw new ApiError("Payment not found.", 404);
+
+  const guest = input.guest ?? current.guest;
+  const description = input.description ?? current.description;
+  const amountNum = input.amountNum ?? Number(current.amount_num);
+  const method = input.method ?? current.method;
+  const status = input.status ?? current.status;
+
+  await getDb().execute(
+    `UPDATE payments
+     SET guest = ?, description = ?, amount_num = ?, method = ?, status = ?
+     WHERE id = ?`,
+    [guest, description, amountNum, method, status, id],
+  );
+  const [rows] = await getDb().execute<PaymentRow[]>(
+    "SELECT * FROM payments WHERE id = ?",
+    [id],
+  );
+  if (!rows[0]) throw new ApiError("Payment not found.", 404);
+  return mapPayment(rows[0]);
+}
+
+export async function deletePayment(id: string): Promise<void> {
+  const [result] = await getDb().execute<ResultSetHeader>(
+    "DELETE FROM payments WHERE id = ?",
+    [id],
+  );
+  if (result.affectedRows === 0) {
+    throw new ApiError("Payment not found.", 404);
+  }
+}
+
+export async function updateRoomDetails(
+  number: string,
+  input: Partial<Omit<RoomItem, "number" | "rate" | "guests">>,
+): Promise<RoomItem> {
+  const [existingRows] = await getDb().execute<RoomRow[]>(
+    "SELECT * FROM rooms WHERE number = ?",
+    [number],
+  );
+  const current = existingRows[0];
+  if (!current) throw new ApiError("Room not found.", 404);
+
+  const existingPerks =
+    typeof current.perks === "string"
+      ? (JSON.parse(current.perks) as string[])
+      : current.perks;
+
+  const floor = input.floor ?? current.floor;
+  const name = input.name ?? current.name;
+  const rateNum = input.rateNum ?? Number(current.rate_num);
+  const size = input.size ?? current.size;
+  const bed = input.bed ?? current.bed;
+  const view = input.view ?? current.view;
+  const maxGuests = input.maxGuests ?? current.max_guests;
+  const status = input.status ?? current.status;
+  const photo = input.photo ?? current.photo;
+  const description = input.description ?? current.description;
+  const perks = input.perks ?? existingPerks;
+
+  await getDb().execute(
+    `UPDATE rooms
+     SET floor = ?, name = ?, rate_num = ?, size = ?, bed = ?, view = ?,
+         max_guests = ?, status = ?, photo = ?, description = ?, perks = ?
+     WHERE number = ?`,
+    [
+      floor,
+      name,
+      rateNum,
+      size,
+      bed,
+      view,
+      maxGuests,
+      status,
+      photo,
+      description,
+      JSON.stringify(perks),
+      number,
+    ],
+  );
+  const [rows] = await getDb().execute<RoomRow[]>(
+    "SELECT * FROM rooms WHERE number = ?",
+    [number],
+  );
+  if (!rows[0]) throw new ApiError("Room not found.", 404);
+  return mapRoom(rows[0]);
+}
+
+export async function deleteRoom(number: string): Promise<void> {
+  const [resRows] = await getDb().execute<RowDataPacket[]>(
+    "SELECT id FROM reservations WHERE room_number = ? LIMIT 1",
+    [number],
+  );
+  if (resRows.length > 0) {
+    throw new ApiError(
+      "Cannot delete this room while reservations still reference it.",
+      409,
+    );
+  }
+  const [taskRows] = await getDb().execute<RowDataPacket[]>(
+    "SELECT id FROM housekeeping_tasks WHERE room_number = ? LIMIT 1",
+    [number],
+  );
+  if (taskRows.length > 0) {
+    throw new ApiError(
+      "Cannot delete this room while housekeeping tasks still reference it.",
+      409,
+    );
+  }
+
+  const [result] = await getDb().execute<ResultSetHeader>(
+    "DELETE FROM rooms WHERE number = ?",
+    [number],
+  );
+  if (result.affectedRows === 0) {
+    throw new ApiError("Room not found.", 404);
+  }
+}
+
+export async function updateReservationDetails(
+  id: string,
+  input: Partial<{
+    guest: string;
+    email: string;
+    phone: string | null;
+    room: string;
+    checkIn: string;
+    checkOut: string;
+    guests: number;
+    status: BookingStatus;
+    arrival: string;
+    source: Reservation["source"];
+    vip: boolean;
+    notes: string | null;
+  }>,
+): Promise<Reservation> {
+  const db = getDb();
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [existingRows] = await connection.execute<ReservationRow[]>(
+      "SELECT * FROM reservations WHERE id = ? FOR UPDATE",
+      [id],
+    );
+    const current = existingRows[0];
+    if (!current) throw new ApiError("Reservation not found.", 404);
+
+    const roomNumber = input.room ?? current.room_number;
+    const [roomRows] = await connection.execute<RoomRow[]>(
+      "SELECT * FROM rooms WHERE number = ? FOR UPDATE",
+      [roomNumber],
+    );
+    const room = roomRows[0];
+    if (!room) throw new ApiError("Selected room not found.", 404);
+
+    const checkIn = input.checkIn ?? dateOnly(current.check_in);
+    const checkOut = input.checkOut ?? dateOnly(current.check_out);
+    const guests = input.guests ?? current.guest_count;
+
+    if (guests > room.max_guests) {
+      throw new ApiError(
+        "This room does not have capacity for that many guests.",
+        409,
+      );
+    }
+
+    const nights =
+      (Date.parse(`${checkOut}T00:00:00Z`) -
+        Date.parse(`${checkIn}T00:00:00Z`)) /
+      86_400_000;
+    if (!Number.isInteger(nights) || nights < 1) {
+      throw new ApiError("Check-out must be after check-in.");
+    }
+
+    const nextStatus = input.status ?? current.status;
+    if (nextStatus === "Confirmed" || nextStatus === "Checked in") {
+      const [conflicts] = await connection.execute<RowDataPacket[]>(
+        `SELECT id FROM reservations
+         WHERE room_number = ?
+           AND id <> ?
+           AND status IN ('Confirmed', 'Checked in')
+           AND check_in < ? AND check_out > ?
+         LIMIT 1`,
+        [roomNumber, id, checkOut, checkIn],
+      );
+      if (conflicts.length > 0) {
+        throw new ApiError(
+          "This room already has another reservation for those dates.",
+          409,
+        );
+      }
+    }
+
+    const amountNum = Math.round(Number(room.rate_num) * nights * 1.11);
+    await connection.execute(
+      `UPDATE reservations
+       SET guest_name = ?, email = ?, phone = ?, room_number = ?, room_type = ?,
+           check_in = ?, check_out = ?, guest_count = ?, amount_num = ?,
+           status = ?, arrival = ?, source = ?, vip = ?, notes = ?
+       WHERE id = ?`,
+      [
+        input.guest ?? current.guest_name,
+        input.email ?? current.email,
+        input.phone !== undefined ? input.phone : current.phone,
+        roomNumber,
+        room.name,
+        checkIn,
+        checkOut,
+        guests,
+        amountNum,
+        nextStatus,
+        input.arrival ?? current.arrival,
+        input.source ?? current.source,
+        input.vip !== undefined ? input.vip : Boolean(current.vip),
+        input.notes !== undefined ? input.notes : current.notes,
+        id,
+      ],
+    );
+
+    if (nextStatus === "Checked in") {
+      await connection.execute(
+        "UPDATE rooms SET status = 'Occupied' WHERE number = ?",
+        [roomNumber],
+      );
+    } else if (nextStatus === "Confirmed" && room.status === "Available") {
+      await connection.execute(
+        "UPDATE rooms SET status = 'Reserved' WHERE number = ?",
+        [roomNumber],
+      );
+    }
+
+    const [updatedRows] = await connection.execute<ReservationRow[]>(
+      "SELECT * FROM reservations WHERE id = ?",
+      [id],
+    );
+    await connection.commit();
+    if (!updatedRows[0]) throw new ApiError("Reservation not found.", 404);
+    return mapReservation(updatedRows[0]);
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+export async function deleteReservation(id: string): Promise<void> {
+  const db = getDb();
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute<ReservationRow[]>(
+      "SELECT * FROM reservations WHERE id = ? FOR UPDATE",
+      [id],
+    );
+    const reservation = rows[0];
+    if (!reservation) throw new ApiError("Reservation not found.", 404);
+
+    await connection.execute("DELETE FROM reservations WHERE id = ?", [id]);
+
+    const [active] = await connection.execute<RowDataPacket[]>(
+      `SELECT id FROM reservations
+       WHERE room_number = ? AND status IN ('Confirmed', 'Checked in')
+       LIMIT 1`,
+      [reservation.room_number],
+    );
+    if (active.length === 0) {
+      await connection.execute(
+        `UPDATE rooms SET status = 'Available'
+         WHERE number = ? AND status IN ('Reserved', 'Occupied')`,
+        [reservation.room_number],
+      );
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+export async function updateHousekeepingTaskDetails(
+  id: string,
+  input: Partial<Omit<HousekeepingTask, "id">>,
+): Promise<HousekeepingTask> {
+  const db = getDb();
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute<TaskRow[]>(
+      "SELECT * FROM housekeeping_tasks WHERE id = ? FOR UPDATE",
+      [id],
+    );
+    const current = rows[0];
+    if (!current) throw new ApiError("Housekeeping task not found.", 404);
+
+    const room = input.room ?? current.room_number;
+    const name = input.name ?? current.room_name;
+    const task = input.task ?? current.task;
+    const assigned = input.assigned ?? current.assigned;
+    const time = input.time ?? current.due_time;
+    const priority = input.priority ?? current.priority;
+    const done = input.done ?? Boolean(current.done);
+
+    await connection.execute(
+      `UPDATE housekeeping_tasks
+       SET room_number = ?, room_name = ?, task = ?, assigned = ?,
+           due_time = ?, priority = ?, done = ?
+       WHERE id = ?`,
+      [room, name, task, assigned, time, priority, done, id],
+    );
+
+    if (done) {
+      const [pending] = await connection.execute<RowDataPacket[]>(
+        "SELECT id FROM housekeeping_tasks WHERE room_number = ? AND done = FALSE LIMIT 1",
+        [room],
+      );
+      if (pending.length === 0) {
+        await connection.execute(
+          `UPDATE rooms SET status = 'Available'
+           WHERE number = ? AND status IN ('Cleaning', 'Maintenance')`,
+          [room],
+        );
+      }
+    }
+
+    const [updatedRows] = await connection.execute<TaskRow[]>(
+      "SELECT * FROM housekeeping_tasks WHERE id = ?",
+      [id],
+    );
+    await connection.commit();
+    if (!updatedRows[0]) throw new ApiError("Housekeeping task not found.", 404);
+    return mapTask(updatedRows[0]);
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+
+export async function deleteHousekeepingTask(id: string): Promise<void> {
+  const [result] = await getDb().execute<ResultSetHeader>(
+    "DELETE FROM housekeeping_tasks WHERE id = ?",
+    [id],
+  );
+  if (result.affectedRows === 0) {
+    throw new ApiError("Housekeeping task not found.", 404);
+  }
+}
+
+type StaffUserListRow = RowDataPacket & {
+  email: string;
+  role: StaffRole;
+  created_at: Date | string;
+};
+
+async function ensureStaffUsersSchema() {
+  await getDb().execute(`
+    CREATE TABLE IF NOT EXISTS staff_users (
+      email VARCHAR(190) NOT NULL,
+      password_hash VARCHAR(200) NOT NULL,
+      role ENUM('admin', 'manager', 'staff') NOT NULL DEFAULT 'manager',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (email)
+    ) ENGINE=InnoDB
+  `);
+}
+
+export async function listStaffUsers(): Promise<AdminUserAccount[]> {
+  await ensureStaffUsersSchema();
+  const [rows] = await getDb().execute<StaffUserListRow[]>(
+    "SELECT email, role, created_at FROM staff_users ORDER BY FIELD(role, 'admin', 'manager', 'staff'), created_at DESC",
+  );
+  return rows.map((row) => ({
+    email: row.email,
+    role: row.role,
+    createdAt: formatTimestamp(row.created_at),
+  }));
+}
+
+export async function createStaffUser(
+  email: string,
+  passwordHash: string,
+  role: StaffRole,
+): Promise<AdminUserAccount> {
+  await ensureStaffUsersSchema();
+  await getDb().execute(
+    `ALTER TABLE staff_users
+     MODIFY COLUMN role ENUM('admin', 'manager', 'staff') NOT NULL DEFAULT 'manager'`,
+  );
+  await getDb().execute(
+    "INSERT INTO staff_users (email, password_hash, role) VALUES (?, ?, ?)",
+    [email, passwordHash, role],
+  );
+  const [rows] = await getDb().execute<StaffUserListRow[]>(
+    "SELECT email, role, created_at FROM staff_users WHERE email = ?",
+    [email],
+  );
+  if (!rows[0]) throw new Error("STAFF_USER_CREATE_FAILED");
+  return {
+    email: rows[0].email,
+    role: rows[0].role,
+    createdAt: formatTimestamp(rows[0].created_at),
+  };
+}
+
+export async function updateStaffUser(
+  email: string,
+  updates: { role?: StaffRole; passwordHash?: string },
+): Promise<AdminUserAccount> {
+  await ensureStaffUsersSchema();
+  await getDb().execute(
+    `ALTER TABLE staff_users
+     MODIFY COLUMN role ENUM('admin', 'manager', 'staff') NOT NULL DEFAULT 'manager'`,
+  );
+  const [existing] = await getDb().execute<StaffUserListRow[]>(
+    "SELECT email, role, created_at FROM staff_users WHERE email = ?",
+    [email],
+  );
+  if (!existing[0]) throw new ApiError("User account not found.", 404);
+
+  if (updates.role && updates.passwordHash) {
+    await getDb().execute(
+      "UPDATE staff_users SET role = ?, password_hash = ? WHERE email = ?",
+      [updates.role, updates.passwordHash, email],
+    );
+  } else if (updates.role) {
+    await getDb().execute(
+      "UPDATE staff_users SET role = ? WHERE email = ?",
+      [updates.role, email],
+    );
+  } else if (updates.passwordHash) {
+    await getDb().execute(
+      "UPDATE staff_users SET password_hash = ? WHERE email = ?",
+      [updates.passwordHash, email],
+    );
+  }
+
+  const [rows] = await getDb().execute<StaffUserListRow[]>(
+    "SELECT email, role, created_at FROM staff_users WHERE email = ?",
+    [email],
+  );
+  if (!rows[0]) throw new ApiError("User account not found.", 404);
+  return {
+    email: rows[0].email,
+    role: rows[0].role,
+    createdAt: formatTimestamp(rows[0].created_at),
+  };
+}
+
+export async function deleteStaffUser(email: string): Promise<void> {
+  const [result] = await getDb().execute<ResultSetHeader>(
+    "DELETE FROM staff_users WHERE email = ?",
+    [email],
+  );
+  if (result.affectedRows === 0) {
+    throw new ApiError("User account not found.", 404);
+  }
 }

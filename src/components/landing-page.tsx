@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Icon } from "@/components/icons";
-import { properties, type PageKey, type PropertyInfo } from "@/components/hotel-data";
+import { DialogModal } from "@/components/dialog-modal";
+import {
+  initialRooms,
+  properties,
+  type PageKey,
+  type PropertyInfo,
+  type RoomItem,
+} from "@/components/hotel-data";
 
 type StoryChapter = {
   index: string;
@@ -14,7 +21,7 @@ type StoryChapter = {
   rate: string;
   image: string;
   imageAlt: string;
-  roomQuery?: string;
+  roomNumber?: string;
 };
 
 const storyChapters: StoryChapter[] = [
@@ -39,6 +46,7 @@ const storyChapters: StoryChapter[] = [
     rate: "From IDR 3.2M / night",
     image: "/cortevas_room_deluxe_960x540.jpeg",
     imageAlt: "Cortevas Deluxe Room interior",
+    roomNumber: "301",
   },
   {
     index: "03",
@@ -50,6 +58,7 @@ const storyChapters: StoryChapter[] = [
     rate: "From IDR 5.5M / night",
     image: "/cortevas_room_executive_suite_960x540.jpeg",
     imageAlt: "Cortevas Executive Suite interior",
+    roomNumber: "402",
   },
   {
     index: "04",
@@ -61,23 +70,30 @@ const storyChapters: StoryChapter[] = [
     rate: "IDR 14.0M / night",
     image: "/cortevas_room_presidential_suite_960x540.jpeg",
     imageAlt: "Cortevas Presidential Suite interior",
+    roomNumber: "801",
   },
 ];
 
 export function LandingPage({
   activeProperty,
+  signedIn,
   onSelectProperty,
   onNavigate,
+  onOpenLogin,
   onSignOut,
 }: {
   activeProperty: PropertyInfo;
+  signedIn: boolean;
   onSelectProperty: (property: PropertyInfo) => void;
   onNavigate: (page: PageKey) => void;
+  onOpenLogin: () => void;
   onSignOut: () => void;
 }) {
   const [activeChapter, setActiveChapter] = useState(0);
   const [scrolledHeader, setScrolledHeader] = useState(false);
   const [heroRoomIndex, setHeroRoomIndex] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const [previewSuite, setPreviewSuite] = useState<RoomItem | null>(null);
 
   const parallaxWrapperRef = useRef<HTMLDivElement>(null);
   const colUpRef = useRef<HTMLDivElement>(null);
@@ -101,8 +117,6 @@ export function LandingPage({
     },
   ];
 
-  // Auto-cycle subtle hero floating preview caption/image (pausable via hover/button)
-  const [heroPaused, setHeroPaused] = useState(false);
   useEffect(() => {
     if (heroPaused) return;
     if (
@@ -117,7 +131,6 @@ export function LandingPage({
     return () => clearInterval(timer);
   }, [heroPaused, heroPreviewImages.length]);
 
-  // Shrinking header fallback + opposing parallax fallback for browsers lacking CSS scroll-driven timelines
   useEffect(() => {
     const onScrollHeader = () => {
       setScrolledHeader(window.scrollY > 48);
@@ -149,7 +162,6 @@ export function LandingPage({
         1,
         Math.max(0, (windowHeight - rect.top) / totalTravel),
       );
-      // Centered progress from -1 to +1
       const delta = (progress - 0.5) * 2;
 
       if (colUpRef.current) {
@@ -195,7 +207,6 @@ export function LandingPage({
     };
   }, []);
 
-  // Scrollytelling chapter detector: swaps sticky visual smoothly as user scrolls through chapters
   useEffect(() => {
     const nodes = chapterRefs.current.filter(Boolean) as HTMLElement[];
     if (nodes.length === 0) return;
@@ -232,9 +243,29 @@ export function LandingPage({
     });
   };
 
+  const openRoomPreview = (roomNumber: string) => {
+    const match = initialRooms.find((r) => r.number === roomNumber);
+    if (match) setPreviewSuite(match);
+  };
+
+  const goToBooking = () => {
+    if (signedIn) {
+      onNavigate("Book a Stay");
+    } else {
+      onOpenLogin();
+    }
+  };
+
+  const goToOperations = () => {
+    if (signedIn) {
+      onNavigate("Dashboard");
+    } else {
+      onOpenLogin();
+    }
+  };
+
   return (
     <div className="landing-page" id="landing-top">
-      {/* Shrinking Sticky Header */}
       <header
         className={`landing-header ${scrolledHeader ? "is-scrolled" : ""}`}
       >
@@ -267,17 +298,11 @@ export function LandingPage({
             >
               Suites Story
             </button>
-            <button
-              onClick={() => onNavigate("Book a Stay")}
-              type="button"
-            >
+            <button onClick={goToBooking} type="button">
               Book a Stay
             </button>
-            <button
-              onClick={() => onNavigate("Dashboard")}
-              type="button"
-            >
-              Operations
+            <button onClick={goToOperations} type="button">
+              {signedIn ? "Operations" : "Staff Portal"}
             </button>
           </nav>
 
@@ -301,10 +326,10 @@ export function LandingPage({
             </select>
             <button
               className="button button-primary"
-              onClick={() => onNavigate("Book a Stay")}
+              onClick={goToBooking}
               type="button"
             >
-              Reserve Now
+              {signedIn ? "Reserve Now" : "Staff Sign In"}
             </button>
           </div>
         </div>
@@ -340,11 +365,11 @@ export function LandingPage({
             <div className="landing-hero-cta">
               <button
                 className="button button-gold"
-                onClick={() => onNavigate("Book a Stay")}
+                onClick={goToBooking}
                 type="button"
               >
                 <Icon name="key" size={16} />
-                Book Your Suite
+                {signedIn ? "Book Your Suite" : "Enter Booking Suite"}
               </button>
               <button
                 className="landing-scroll-btn"
@@ -424,7 +449,7 @@ export function LandingPage({
         </button>
       </section>
 
-      {/* 2. Opposing Vertical Parallax Gallery (Naik & Turun Berlawanan Arah) */}
+      {/* 2. Opposing Vertical Parallax Gallery */}
       <section className="parallax-section" id="parallax-showcase">
         <div className="section-container">
           <div className="section-intro">
@@ -440,14 +465,10 @@ export function LandingPage({
           </div>
 
           <div className="parallax-stage" ref={parallaxWrapperRef}>
-            {/* Column 1: Moves UP on scroll */}
-            <div
-              className="parallax-col parallax-col-up"
-              ref={colUpRef}
-            >
+            <div className="parallax-col parallax-col-up" ref={colUpRef}>
               <article
                 className="parallax-card"
-                onClick={() => onNavigate("Book a Stay")}
+                onClick={() => openRoomPreview("301")}
               >
                 <div className="parallax-media">
                   <Image
@@ -466,7 +487,7 @@ export function LandingPage({
 
               <article
                 className="parallax-card"
-                onClick={() => onNavigate("Book a Stay")}
+                onClick={() => openRoomPreview("402")}
               >
                 <div className="parallax-media">
                   <Image
@@ -484,14 +505,10 @@ export function LandingPage({
               </article>
             </div>
 
-            {/* Column 2 (Center): Moves DOWN in opposite direction on scroll */}
-            <div
-              className="parallax-col parallax-col-down"
-              ref={colDownRef}
-            >
+            <div className="parallax-col parallax-col-down" ref={colDownRef}>
               <article
                 className="parallax-card parallax-card-tall"
-                onClick={() => onNavigate("Book a Stay")}
+                onClick={() => scrollToSection("scrollytelling-showcase")}
               >
                 <div className="parallax-media parallax-media-tall">
                   <Image
@@ -524,14 +541,13 @@ export function LandingPage({
               </div>
             </div>
 
-            {/* Column 3: Moves UP faster on scroll */}
             <div
               className="parallax-col parallax-col-up-fast"
               ref={colUpFastRef}
             >
               <article
                 className="parallax-card"
-                onClick={() => onNavigate("Book a Stay")}
+                onClick={() => openRoomPreview("605")}
               >
                 <div className="parallax-media">
                   <Image
@@ -550,7 +566,7 @@ export function LandingPage({
 
               <article
                 className="parallax-card"
-                onClick={() => onNavigate("Book a Stay")}
+                onClick={() => openRoomPreview("801")}
               >
                 <div className="parallax-media">
                   <Image
@@ -571,7 +587,7 @@ export function LandingPage({
         </div>
       </section>
 
-      {/* 3. Sticky Scrollytelling: Image Swaps & Rises/Descends as You Scroll Chapters */}
+      {/* 3. Sticky Scrollytelling */}
       <section className="scrolly-section" id="scrollytelling-showcase">
         <div className="section-container">
           <div className="scrolly-layout">
@@ -636,7 +652,11 @@ export function LandingPage({
                 </div>
 
                 <div className="scrolly-frame-overlay">
-                  <div className="scrolly-progress-dots" role="tablist" aria-label="Story chapters">
+                  <div
+                    className="scrolly-progress-dots"
+                    role="tablist"
+                    aria-label="Story chapters"
+                  >
                     {storyChapters.map((ch, idx) => (
                       <button
                         aria-label={`Jump to chapter ${ch.index}: ${ch.eyebrow}`}
@@ -656,10 +676,20 @@ export function LandingPage({
                     </span>
                     <button
                       className="button button-gold"
-                      onClick={() => onNavigate("Book a Stay")}
+                      onClick={() => {
+                        const roomNum =
+                          storyChapters[activeChapter].roomNumber;
+                        if (roomNum) {
+                          openRoomPreview(roomNum);
+                        } else {
+                          goToBooking();
+                        }
+                      }}
                       type="button"
                     >
-                      Reserve Suite
+                      {storyChapters[activeChapter].roomNumber
+                        ? "Preview Suite"
+                        : "Reserve Suite"}
                       <Icon name="arrow" size={14} />
                     </button>
                   </div>
@@ -677,7 +707,11 @@ export function LandingPage({
             <div>
               <p className="eyebrow">DIRECT RESERVATIONS &amp; OPERATIONS</p>
               <h2>
-                Ready to experience <em>Cortevas {activeProperty.name.replace("Cortevas ", "")}</em>?
+                Ready to experience{" "}
+                <em>
+                  Cortevas {activeProperty.name.replace("Cortevas ", "")}
+                </em>
+                ?
               </h2>
               <p>
                 Pilih kamar dan tanggal menginap secara langsung, atau kelola
@@ -688,7 +722,7 @@ export function LandingPage({
             <div className="landing-cta-buttons">
               <button
                 className="button button-gold"
-                onClick={() => onNavigate("Book a Stay")}
+                onClick={goToBooking}
                 type="button"
               >
                 <Icon name="compass" size={16} />
@@ -696,19 +730,21 @@ export function LandingPage({
               </button>
               <button
                 className="button button-secondary"
-                onClick={() => onNavigate("Dashboard")}
+                onClick={goToOperations}
                 type="button"
               >
                 <Icon name="grid" size={16} />
-                Staff Dashboard
+                {signedIn ? "Staff Dashboard" : "Staff Sign In"}
               </button>
-              <button
-                className="button button-quiet-light"
-                onClick={onSignOut}
-                type="button"
-              >
-                Staff Login Screen
-              </button>
+              {signedIn && (
+                <button
+                  className="button button-quiet-light"
+                  onClick={onSignOut}
+                  type="button"
+                >
+                  Sign Out
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -722,6 +758,80 @@ export function LandingPage({
           <span>Thoughtful Indonesian Architecture &amp; Hospitality</span>
         </div>
       </footer>
+
+      <DialogModal
+        labelledBy="landing-suite-preview-title"
+        onClose={() => setPreviewSuite(null)}
+        open={Boolean(previewSuite)}
+        wide
+      >
+        {previewSuite && (
+          <>
+            <div className="dialog-heading">
+              <div>
+                <p className="eyebrow">
+                  SUITE {previewSuite.number} ·{" "}
+                  {previewSuite.floor.toUpperCase()}
+                </p>
+                <h1 id="landing-suite-preview-title">{previewSuite.name}</h1>
+                <p>
+                  {previewSuite.size} · {previewSuite.bed} · {previewSuite.view}{" "}
+                  · {previewSuite.rate}/night
+                </p>
+              </div>
+              <button
+                aria-label="Close suite preview"
+                className="icon-button"
+                onClick={() => setPreviewSuite(null)}
+                type="button"
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+
+            <div className="detail-banner">
+              <Image
+                alt={previewSuite.name}
+                fill
+                sizes="780px"
+                src={previewSuite.photo}
+              />
+            </div>
+
+            <p className="showcase-desc">{previewSuite.description}</p>
+
+            <div className="showcase-perks">
+              {previewSuite.perks.map((perk) => (
+                <span className="perk-chip" key={perk}>
+                  <Icon name="check" size={12} />
+                  {perk}
+                </span>
+              ))}
+            </div>
+
+            <div className="dialog-actions">
+              <button
+                className="button button-quiet"
+                onClick={() => setPreviewSuite(null)}
+                type="button"
+              >
+                Close
+              </button>
+              <button
+                className="button button-primary"
+                onClick={() => {
+                  setPreviewSuite(null);
+                  goToBooking();
+                }}
+                type="button"
+              >
+                <Icon name="key" size={15} />
+                {signedIn ? "Book This Suite" : "Sign In to Reserve"}
+              </button>
+            </div>
+          </>
+        )}
+      </DialogModal>
     </div>
   );
 }

@@ -124,7 +124,7 @@ CREATE TABLE IF NOT EXISTS notifications (
 CREATE TABLE IF NOT EXISTS staff_users (
   email VARCHAR(190) NOT NULL,
   password_hash VARCHAR(200) NOT NULL,
-  role ENUM('manager') NOT NULL DEFAULT 'manager',
+  role ENUM('admin', 'manager', 'staff') NOT NULL DEFAULT 'manager',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (email)
 ) ENGINE=InnoDB;

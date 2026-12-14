@@ -25,13 +25,14 @@ Hotel operations dashboard built with Next.js and MySQL. Reservations, room inve
    ```
 
    Copy the printed `STAFF_PASSWORD_HASH=...` line into `.env.local` as-is. Its escaped dollar signs are required by Next.js environment parsing. Also set `STAFF_EMAIL`. This legacy login is optional when using the Manager account.
-5. Create the Manager login:
+5. Create the Manager or Admin login:
 
    ```powershell
    npm run manager:setup -- manager@cortevas.com
+   npm run admin:setup -- admin@cortevas.com
    ```
 
-   Use the Manager's preferred email. The generated password is printed once; save it securely.
+   Use the preferred email. The generated password is printed once; save it securely. (For `admin:setup`, you can optionally pass a custom password as the second argument.)
 6. Start the app:
 
    ```powershell
@@ -55,11 +56,12 @@ After updating an existing installation, run `database/schema.sql` and then `dat
 ## API routes
 
 - `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout`
-- `GET|POST /api/reservations`, `PATCH /api/reservations/[id]`
-- `GET|POST /api/rooms`, `PATCH /api/rooms/[number]`
-- `GET|POST /api/housekeeping`, `PATCH /api/housekeeping/[id]`
-- `GET|POST /api/guests`
-- `GET|POST /api/payments`, `PATCH /api/payments/[id]`
+- `GET|POST /api/reservations`, `PATCH|DELETE /api/reservations/[id]`
+- `GET|POST /api/rooms`, `PATCH|DELETE /api/rooms/[number]`
+- `GET|POST /api/housekeeping`, `PATCH|DELETE /api/housekeeping/[id]`
+- `GET|POST /api/guests`, `PATCH|DELETE /api/guests/[id]`
+- `GET|POST /api/payments`, `PATCH|DELETE /api/payments/[id]`
+- `GET|POST /api/admin/users`, `PATCH|DELETE /api/admin/users/[email]` (Admin only)
 - `GET|POST /api/activities`, `GET|POST|PATCH /api/notifications`
 
 Operational endpoints require an authenticated staff session. Reservation status changes and their room/housekeeping effects are committed together in MySQL transactions. Keep MySQL running and back up the `cortevas_hotel` database to retain these records.

@@ -16,6 +16,7 @@ async function StaffEntry() {
   await io();
   const session = await getStaffSession();
   if (session?.role === "manager") redirect("/manager");
+  if (session?.role === "admin") redirect("/admin");
 
   return <HotelApp />;
 }

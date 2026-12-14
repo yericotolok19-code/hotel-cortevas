@@ -16,6 +16,7 @@ async function ManagerEntry() {
   await io();
   const session = await getStaffSession();
   if (!session) redirect("/");
+  if (session.role === "admin") redirect("/admin");
   if (session.role !== "manager") redirect("/");
 
   return <ManagerApp email={session.email} />;

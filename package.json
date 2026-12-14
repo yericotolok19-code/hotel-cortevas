@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "auth:hash": "node scripts/generate-password-hash.mjs",
-    "manager:setup": "node scripts/create-manager-account.mjs"
+    "manager:setup": "node scripts/create-manager-account.mjs",
+    "admin:setup": "node scripts/create-admin-account.mjs"
   },
   "dependencies": {
     "mysql2": "^3.26.1",
