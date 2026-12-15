@@ -6,15 +6,10 @@ Hotel operations dashboard built with Next.js and MySQL. Reservations, room inve
 
 1. Start **MySQL** in Laragon. The default local connection is `127.0.0.1:3306`.
 2. In HeidiSQL or phpMyAdmin, run `database/schema.sql`, then `database/seed.sql`. The seed script inserts sample hotel records without overwriting existing data.
-3. Create `.env.local` with database settings that match Laragon:
+3. Copy `.env.example` to `.env.local`, then set the database values to match Laragon:
 
    ```text
-   DB_HOST=127.0.0.1
-   DB_PORT=3306
-   DB_NAME=cortevas_hotel
-   DB_USER=root
-   DB_PASSWORD=
-   SESSION_SECRET=<random string with at least 32 characters>
+   Copy-Item .env.example .env.local
    ```
 
    Generate `SESSION_SECRET` with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Change the database values if your Laragon MySQL uses different settings. Keep `.env.local` private; it is excluded from Git.
@@ -42,6 +37,10 @@ Hotel operations dashboard built with Next.js and MySQL. Reservations, room inve
    Open `http://localhost:3000` and sign in with the staff email and password configured above.
 
 Keep `.env.local` private; it is excluded from Git. The staff session is stored in an HTTP-only, signed cookie and expires after eight hours.
+
+## Railway environment variables
+
+Do not upload `.env.local` to Railway. In the Railway project, open the application service's **Variables** and add `SESSION_SECRET`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` using the values for your Railway MySQL service. `SESSION_SECRET` must be a private random value with at least 32 characters; generate it locally and paste it into Railway's Variables. Leave the optional `STAFF_*` and `ADMIN_*` variables unset when using database-backed staff accounts. Redeploy after changing variables.
 
 ## Manager dashboard
 

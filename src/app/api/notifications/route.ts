@@ -1,9 +1,17 @@
 import { staffAccessError } from "@/lib/auth";
-import { apiErrorResponse, readJsonObject, requiredText } from "@/lib/http";
 import {
+  ApiError,
+  apiErrorResponse,
+  optionalText,
+  readJsonObject,
+  requiredText,
+} from "@/lib/http";
+import {
+  clearReadNotifications,
   createNotification,
   listNotifications,
   markAllNotificationsRead,
+  markNotificationRead,
 } from "@/lib/hotel-repository";
 
 export async function GET() {
@@ -31,13 +39,45 @@ export async function POST(request: Request) {
   }
 }
 
-export async function PATCH() {
+export async function PATCH(request: Request) {
   const accessError = await staffAccessError(true);
   if (accessError) return accessError;
   try {
-    await markAllNotificationsRead();
+    const raw = await request.text();
+    if (!raw.trim()) {
+      await markAllNotificationsRead();
+      return Response.json({ updated: true });
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new ApiError("Request body must be valid JSON.");
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new ApiError("Request body must be a JSON object.");
+    }
+
+    const id = optionalText(parsed as Record<string, unknown>, "id", 40);
+    if (id) {
+      await markNotificationRead(id);
+    } else {
+      await markAllNotificationsRead();
+    }
     return Response.json({ updated: true });
   } catch (error) {
-    return apiErrorResponse(error, "notifications/read-all");
+    return apiErrorResponse(error, "notifications/read");
+  }
+}
+
+export async function DELETE() {
+  const accessError = await staffAccessError(true);
+  if (accessError) return accessError;
+  try {
+    await clearReadNotifications();
+    return Response.json({ cleared: true });
+  } catch (error) {
+    return apiErrorResponse(error, "notifications/clear");
   }
 }

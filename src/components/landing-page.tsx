@@ -6,7 +6,6 @@ import { Icon } from "@/components/icons";
 import { DialogModal } from "@/components/dialog-modal";
 import {
   initialRooms,
-  properties,
   type PageKey,
   type PropertyInfo,
   type RoomItem,
@@ -38,7 +37,7 @@ const storyChapters: StoryChapter[] = [
   },
   {
     index: "02",
-    eyebrow: "GARDEN WING · 42–48 M²",
+    eyebrow: "GARDEN WING",
     title: "Deluxe & Grand Sanctuaries bathed in morning light.",
     description:
       "Thoughtfully proportioned chambers with woven Indonesian textiles, courtyard garden vistas, rain showers, and custom-roasted artisan coffee each sunrise.",
@@ -50,7 +49,7 @@ const storyChapters: StoryChapter[] = [
   },
   {
     index: "03",
-    eyebrow: "SKYLINE LOUNGE · 54–68 M²",
+    eyebrow: "SKYLINE LOUNGE",
     title: "Junior & Executive Suites crafted for lingering evenings.",
     description:
       "Corner glass walls frame twilight over Sudirman while marble soaking tubs, private lounge parlors, and evening canapés turn every stay into a restorative ritual.",
@@ -62,7 +61,7 @@ const storyChapters: StoryChapter[] = [
   },
   {
     index: "04",
-    eyebrow: "THE PENTHOUSE · 120 M²",
+    eyebrow: "THE PENTHOUSE",
     title: "Presidential Residence above the canopy.",
     description:
       "Two private king suites, a sunlit terrace dining salon, dedicated chauffeur transfers, and round-the-clock butler service tailored to your rhythm.",
@@ -77,22 +76,18 @@ const storyChapters: StoryChapter[] = [
 export function LandingPage({
   activeProperty,
   signedIn,
-  onSelectProperty,
   onNavigate,
   onOpenLogin,
   onSignOut,
 }: {
   activeProperty: PropertyInfo;
   signedIn: boolean;
-  onSelectProperty: (property: PropertyInfo) => void;
   onNavigate: (page: PageKey) => void;
   onOpenLogin: () => void;
   onSignOut: () => void;
 }) {
   const [activeChapter, setActiveChapter] = useState(0);
   const [scrolledHeader, setScrolledHeader] = useState(false);
-  const [heroRoomIndex, setHeroRoomIndex] = useState(0);
-  const [heroPaused, setHeroPaused] = useState(false);
   const [previewSuite, setPreviewSuite] = useState<RoomItem | null>(null);
 
   const parallaxWrapperRef = useRef<HTMLDivElement>(null);
@@ -101,35 +96,6 @@ export function LandingPage({
   const colUpFastRef = useRef<HTMLDivElement>(null);
   const heroFloatRef = useRef<HTMLDivElement>(null);
   const chapterRefs = useRef<(HTMLElement | null)[]>([]);
-
-  const heroPreviewImages = [
-    {
-      src: "/cortevas_room_presidential_suite_960x540.jpeg",
-      label: "Presidential Suite · Floor 8",
-    },
-    {
-      src: "/cortevas_room_executive_suite_960x540.jpeg",
-      label: "Executive Suite · City Skyline",
-    },
-    {
-      src: "/cortevas_room_junior_suite_960x540.jpeg",
-      label: "Junior Suite · Twilight Lounge",
-    },
-  ];
-
-  useEffect(() => {
-    if (heroPaused) return;
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return;
-    }
-    const timer = setInterval(() => {
-      setHeroRoomIndex((prev) => (prev + 1) % heroPreviewImages.length);
-    }, 4500);
-    return () => clearInterval(timer);
-  }, [heroPaused, heroPreviewImages.length]);
 
   useEffect(() => {
     const onScrollHeader = () => {
@@ -248,6 +214,16 @@ export function LandingPage({
     if (match) setPreviewSuite(match);
   };
 
+  const handleCardKeyDown = (
+    event: React.KeyboardEvent<HTMLElement>,
+    action: () => void,
+  ) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      action();
+    }
+  };
+
   const goToBooking = () => {
     if (signedIn) {
       onNavigate("Book a Stay");
@@ -278,7 +254,13 @@ export function LandingPage({
               scrollToSection("landing-top");
             }}
           >
-            <span className="brand-mark">C</span>
+            <Image
+              alt=""
+              className="brand-mark-image"
+              height={40}
+              src="/logo-hotell.jpeg"
+              width={40}
+            />
             <span>
               <strong>CORTEVAS</strong>
               <small>HOTEL &amp; RESIDENCE</small>
@@ -307,23 +289,6 @@ export function LandingPage({
           </nav>
 
           <div className="landing-header-actions">
-            <select
-              aria-label="Select Cortevas property"
-              className="landing-property-select"
-              onChange={(event) => {
-                const found = properties.find(
-                  (p) => p.id === event.target.value,
-                );
-                if (found) onSelectProperty(found);
-              }}
-              value={activeProperty.id}
-            >
-              {properties.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
             <button
               className="button button-primary"
               onClick={goToBooking}
@@ -351,8 +316,8 @@ export function LandingPage({
         <div className="landing-hero-grid">
           <div className="landing-hero-copy">
             <span className="landing-pill">
-              <Icon name="mapPin" size={13} />
-              {activeProperty.name} · {activeProperty.location}
+              <Icon name="mapPin" size={16} />
+              Jakarta · Sudirman CBD
             </span>
             <h1>
               Architecture of <em>Quiet</em> Hospitality.
@@ -399,42 +364,17 @@ export function LandingPage({
 
           <div
             className="landing-hero-float"
-            onMouseEnter={() => setHeroPaused(true)}
-            onMouseLeave={() => setHeroPaused(false)}
             ref={heroFloatRef}
           >
-            <div className="hero-frame-card">
-              <div className="hero-frame-media">
-                {heroPreviewImages.map((item, idx) => (
-                  <Image
-                    alt={item.label}
-                    className={`hero-frame-img ${
-                      idx === heroRoomIndex ? "is-active" : ""
-                    }`}
-                    fill
-                    key={item.src}
-                    sizes="(max-width: 900px) 100vw, 440px"
-                    src={item.src}
-                  />
-                ))}
-              </div>
-              <div className="hero-frame-caption">
-                <div>
-                  <small>FEATURED COLLECTION</small>
-                  <strong>{heroPreviewImages[heroRoomIndex].label}</strong>
-                </div>
-                <button
-                  aria-label={
-                    heroPaused ? "Resume suite preview" : "Pause suite preview"
-                  }
-                  className="hero-pause-btn"
-                  onClick={() => setHeroPaused((p) => !p)}
-                  type="button"
-                >
-                  {heroPaused ? "Play" : "Pause"}
-                </button>
-              </div>
-            </div>
+            <Image
+              alt="Logo Cortevas Hotel & Residence"
+              className="landing-hero-logo"
+              height={512}
+              priority
+              sizes="(max-width: 960px) 85vw, 480px"
+              src="/logo-hotell.jpeg"
+              width={512}
+            />
           </div>
         </div>
 
@@ -469,6 +409,11 @@ export function LandingPage({
               <article
                 className="parallax-card"
                 onClick={() => openRoomPreview("301")}
+                onKeyDown={(event) =>
+                  handleCardKeyDown(event, () => openRoomPreview("301"))
+                }
+                role="button"
+                tabIndex={0}
               >
                 <div className="parallax-media">
                   <Image
@@ -477,17 +422,32 @@ export function LandingPage({
                     sizes="(max-width: 900px) 100vw, 33vw"
                     src="/cortevas_room_deluxe_960x540.jpeg"
                   />
+                  <div className="parallax-media-scrim" />
+                  <div className="parallax-media-hud">
+                    <span className="parallax-glass-badge">Suite 301</span>
+                    <span className="parallax-glass-action">
+                      Preview <Icon name="arrow" size={12} />
+                    </span>
+                  </div>
                 </div>
                 <div className="parallax-meta">
                   <span>01 · GARDEN WING</span>
                   <h3>Deluxe Sanctuary</h3>
-                  <p>42 m² · King Bed · IDR 3.2M/night</p>
+                  <p className="parallax-meta-facts">
+                    <span><Icon name="bed" size={14} />King Bed</span>
+                    <strong><Icon name="tag" size={14} />IDR 3.2M/night</strong>
+                  </p>
                 </div>
               </article>
 
               <article
                 className="parallax-card"
                 onClick={() => openRoomPreview("402")}
+                onKeyDown={(event) =>
+                  handleCardKeyDown(event, () => openRoomPreview("402"))
+                }
+                role="button"
+                tabIndex={0}
               >
                 <div className="parallax-media">
                   <Image
@@ -496,11 +456,21 @@ export function LandingPage({
                     sizes="(max-width: 900px) 100vw, 33vw"
                     src="/cortevas_room_executive_suite_960x540.jpeg"
                   />
+                  <div className="parallax-media-scrim" />
+                  <div className="parallax-media-hud">
+                    <span className="parallax-glass-badge">Suite 402</span>
+                    <span className="parallax-glass-action">
+                      Preview <Icon name="arrow" size={12} />
+                    </span>
+                  </div>
                 </div>
                 <div className="parallax-meta">
                   <span>02 · CORNER SKYLINE</span>
                   <h3>Executive Suite</h3>
-                  <p>68 m² · Lounge Parlor · IDR 6.3M/night</p>
+                  <p className="parallax-meta-facts">
+                    <span><Icon name="sparkles" size={14} />Lounge Parlor</span>
+                    <strong><Icon name="tag" size={14} />IDR 6.3M/night</strong>
+                  </p>
                 </div>
               </article>
             </div>
@@ -509,6 +479,13 @@ export function LandingPage({
               <article
                 className="parallax-card parallax-card-tall"
                 onClick={() => scrollToSection("scrollytelling-showcase")}
+                onKeyDown={(event) =>
+                  handleCardKeyDown(event, () =>
+                    scrollToSection("scrollytelling-showcase"),
+                  )
+                }
+                role="button"
+                tabIndex={0}
               >
                 <div className="parallax-media parallax-media-tall">
                   <Image
@@ -517,6 +494,13 @@ export function LandingPage({
                     sizes="(max-width: 900px) 100vw, 33vw"
                     src="/cortevas_login_lobby_800x1072.jpeg"
                   />
+                  <div className="parallax-media-scrim" />
+                  <div className="parallax-media-hud">
+                    <span className="parallax-glass-badge">Atrium Lobby</span>
+                    <span className="parallax-glass-action">
+                      Story <Icon name="arrow" size={12} />
+                    </span>
+                  </div>
                 </div>
                 <div className="parallax-meta">
                   <span>03 · ARCHITECTURAL HEART</span>
@@ -548,6 +532,11 @@ export function LandingPage({
               <article
                 className="parallax-card"
                 onClick={() => openRoomPreview("605")}
+                onKeyDown={(event) =>
+                  handleCardKeyDown(event, () => openRoomPreview("605"))
+                }
+                role="button"
+                tabIndex={0}
               >
                 <div className="parallax-media">
                   <Image
@@ -556,17 +545,32 @@ export function LandingPage({
                     sizes="(max-width: 900px) 100vw, 33vw"
                     src="/cortevas_room_junior_suite_960x540.jpeg"
                   />
+                  <div className="parallax-media-scrim" />
+                  <div className="parallax-media-hud">
+                    <span className="parallax-glass-badge">Suite 605</span>
+                    <span className="parallax-glass-action">
+                      Preview <Icon name="arrow" size={12} />
+                    </span>
+                  </div>
                 </div>
                 <div className="parallax-meta">
                   <span>04 · TWILIGHT FLOOR</span>
                   <h3>Junior Suite</h3>
-                  <p>54 m² · City View · IDR 5.5M/night</p>
+                  <p className="parallax-meta-facts">
+                    <span><Icon name="compass" size={14} />City View</span>
+                    <strong><Icon name="tag" size={14} />IDR 5.5M/night</strong>
+                  </p>
                 </div>
               </article>
 
               <article
                 className="parallax-card"
                 onClick={() => openRoomPreview("801")}
+                onKeyDown={(event) =>
+                  handleCardKeyDown(event, () => openRoomPreview("801"))
+                }
+                role="button"
+                tabIndex={0}
               >
                 <div className="parallax-media">
                   <Image
@@ -575,11 +579,21 @@ export function LandingPage({
                     sizes="(max-width: 900px) 100vw, 33vw"
                     src="/cortevas_room_presidential_suite_960x540.jpeg"
                   />
+                  <div className="parallax-media-scrim" />
+                  <div className="parallax-media-hud">
+                    <span className="parallax-glass-badge">Suite 801</span>
+                    <span className="parallax-glass-action">
+                      Preview <Icon name="arrow" size={12} />
+                    </span>
+                  </div>
                 </div>
                 <div className="parallax-meta">
                   <span>05 · PENTHOUSE RESIDENCE</span>
                   <h3>Presidential Suite</h3>
-                  <p>120 m² · Pool Terrace · IDR 14.0M/night</p>
+                  <p className="parallax-meta-facts">
+                    <span><Icon name="mapPin" size={14} />Pool Terrace</span>
+                    <strong><Icon name="tag" size={14} />IDR 14.0M/night</strong>
+                  </p>
                 </div>
               </article>
             </div>
@@ -607,9 +621,14 @@ export function LandingPage({
                   data-chapter-index={idx}
                   key={chapter.index}
                   onClick={() => scrollToChapter(idx)}
+                  onKeyDown={(event) =>
+                    handleCardKeyDown(event, () => scrollToChapter(idx))
+                  }
                   ref={(el) => {
                     chapterRefs.current[idx] = el;
                   }}
+                  role="button"
+                  tabIndex={0}
                 >
                   <span className="chapter-num">{chapter.index}</span>
                   <div>
@@ -753,7 +772,7 @@ export function LandingPage({
       <footer className="landing-footer">
         <div className="section-container landing-footer-inner">
           <span>
-            © 2026 Cortevas Hotel &amp; Residence · Jakarta · Ubud · Seminyak
+            © 2026 Cortevas Hotel &amp; Residence · Jakarta · Sudirman CBD
           </span>
           <span>Thoughtful Indonesian Architecture &amp; Hospitality</span>
         </div>

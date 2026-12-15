@@ -384,6 +384,18 @@ export async function markAllNotificationsRead(): Promise<void> {
   await getDb().execute("UPDATE notifications SET unread = FALSE WHERE unread = TRUE");
 }
 
+export async function markNotificationRead(id: string): Promise<boolean> {
+  const [result] = await getDb().execute<ResultSetHeader>(
+    "UPDATE notifications SET unread = FALSE WHERE id = ?",
+    [id],
+  );
+  return result.affectedRows > 0;
+}
+
+export async function clearReadNotifications(): Promise<void> {
+  await getDb().execute("DELETE FROM notifications WHERE unread = FALSE");
+}
+
 export async function listRooms(): Promise<RoomItem[]> {
   const [rows] = await getDb().execute<RoomRow[]>(
     "SELECT * FROM rooms ORDER BY CAST(number AS UNSIGNED), number",

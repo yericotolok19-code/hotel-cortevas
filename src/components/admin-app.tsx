@@ -1,15 +1,19 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { DialogModal } from "@/components/dialog-modal";
+import { HotelPulseOverview } from "@/components/hotel-overview";
+import { NotificationsBell } from "@/components/notifications-popover";
 import {
-  formatIDRShort,
+  type ActivityItem,
   type AdminUserAccount,
   type BookingStatus,
   type GuestProfile,
   type HousekeepingTask,
+  type NotificationItem,
   type PaymentRecord,
   type Reservation,
   type RoomItem,
@@ -45,13 +49,109 @@ const navItems: { key: AdminSection; label: string; icon: string }[] = [
   { key: "Users", label: "Users & Roles", icon: "shield" },
 ];
 
-const roomPhotos: Record<string, string> = {
-  "Deluxe Room": "/cortevas_room_deluxe_960x540.jpeg",
-  "Grand Deluxe": "/cortevas_room_deluxe_960x540.jpeg",
-  "Junior Suite": "/cortevas_room_junior_suite_960x540.jpeg",
-  "Executive Suite": "/cortevas_room_executive_suite_960x540.jpeg",
-  "Presidential Suite": "/cortevas_room_presidential_suite_960x540.jpeg",
+const roomTypePresets: Record<
+  string,
+  {
+    photo: string;
+    rateNum: number;
+    size: string;
+    bed: string;
+    view: string;
+    maxGuests: number;
+  }
+> = {
+  "Deluxe Room": {
+    photo: "/cortevas_room_deluxe_960x540.jpeg",
+    rateNum: 3200000,
+    size: "42 m²",
+    bed: "King Bed",
+    view: "Garden Wing",
+    maxGuests: 2,
+  },
+  "Grand Deluxe": {
+    photo: "/cortevas_room_deluxe_960x540.jpeg",
+    rateNum: 4200000,
+    size: "48 m²",
+    bed: "King Bed",
+    view: "City Skyline",
+    maxGuests: 2,
+  },
+  "Junior Suite": {
+    photo: "/cortevas_room_junior_suite_960x540.jpeg",
+    rateNum: 5500000,
+    size: "54 m²",
+    bed: "King Bed",
+    view: "Twilight City View",
+    maxGuests: 3,
+  },
+  "Executive Suite": {
+    photo: "/cortevas_room_executive_suite_960x540.jpeg",
+    rateNum: 6300000,
+    size: "68 m²",
+    bed: "King + Lounge Parlor",
+    view: "Corner Skyline",
+    maxGuests: 3,
+  },
+  "Presidential Suite": {
+    photo: "/cortevas_room_presidential_suite_960x540.jpeg",
+    rateNum: 14000000,
+    size: "120 m²",
+    bed: "2 King Suites",
+    view: "Private Pool Terrace",
+    maxGuests: 4,
+  },
 };
+
+const roomPhotoOptions = [
+  { label: "Deluxe", src: "/cortevas_room_deluxe_960x540.jpeg" },
+  { label: "Junior Suite", src: "/cortevas_room_junior_suite_960x540.jpeg" },
+  { label: "Executive", src: "/cortevas_room_executive_suite_960x540.jpeg" },
+  {
+    label: "Presidential",
+    src: "/cortevas_room_presidential_suite_960x540.jpeg",
+  },
+];
+
+function AdminDialogHeader({
+  icon,
+  eyebrow,
+  title,
+  subtitle,
+  titleId,
+  danger = false,
+  onClose,
+}: {
+  icon: string;
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+  titleId: string;
+  danger?: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <div className="dialog-heading">
+      <div className="dialog-heading-lead">
+        <span className={`dialog-icon-badge ${danger ? "is-danger" : ""}`}>
+          <Icon name={icon} size={18} />
+        </span>
+        <div>
+          <p className="eyebrow">{eyebrow}</p>
+          <h1 id={titleId}>{title}</h1>
+          <p>{subtitle}</p>
+        </div>
+      </div>
+      <button
+        aria-label="Close"
+        className="dialog-close-btn"
+        onClick={onClose}
+        type="button"
+      >
+        <Icon name="close" size={16} />
+      </button>
+    </div>
+  );
+}
 
 function fetchAdminData() {
   return Promise.all([
@@ -61,6 +161,8 @@ function fetchAdminData() {
     apiRequest<HousekeepingTask[]>("/api/housekeeping"),
     apiRequest<PaymentRecord[]>("/api/payments"),
     apiRequest<AdminUserAccount[]>("/api/admin/users"),
+    apiRequest<ActivityItem[]>("/api/activities"),
+    apiRequest<NotificationItem[]>("/api/notifications"),
   ]);
 }
 
@@ -73,6 +175,7 @@ export function AdminApp({ email }: { email: string }) {
   const router = useRouter();
   const [section, setSection] = useState<AdminSection>("Overview");
   const [search, setSearch] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
@@ -83,6 +186,10 @@ export function AdminApp({ email }: { email: string }) {
   const [tasks, setTasks] = useState<HousekeepingTask[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [users, setUsers] = useState<AdminUserAccount[]>([]);
+  const [activities, setActivities] = useState<ActivityItem[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  const searchInput = useRef<HTMLInputElement>(null);
 
   const [confirmDelete, setConfirmDelete] = useState<ConfirmDeleteState>(null);
   const [deleting, setDeleting] = useState(false);
@@ -90,10 +197,57 @@ export function AdminApp({ email }: { email: string }) {
   // Modal states for Create / Edit
   const [resModal, setResModal] = useState<{ open: boolean; item: Reservation | null }>({ open: false, item: null });
   const [roomModal, setRoomModal] = useState<{ open: boolean; item: RoomItem | null }>({ open: false, item: null });
+  const [roomTypeDraft, setRoomTypeDraft] = useState("Deluxe Room");
+  const [roomPhotoDraft, setRoomPhotoDraft] = useState(
+    roomTypePresets["Deluxe Room"].photo,
+  );
+  const [roomRateDraft, setRoomRateDraft] = useState(
+    roomTypePresets["Deluxe Room"].rateNum,
+  );
+  const [roomSizeDraft, setRoomSizeDraft] = useState(
+    roomTypePresets["Deluxe Room"].size,
+  );
+  const [roomBedDraft, setRoomBedDraft] = useState(
+    roomTypePresets["Deluxe Room"].bed,
+  );
+  const [roomViewDraft, setRoomViewDraft] = useState(
+    roomTypePresets["Deluxe Room"].view,
+  );
+  const [roomGuestsDraft, setRoomGuestsDraft] = useState(
+    roomTypePresets["Deluxe Room"].maxGuests,
+  );
   const [guestModal, setGuestModal] = useState<{ open: boolean; item: GuestProfile | null }>({ open: false, item: null });
   const [taskModal, setTaskModal] = useState<{ open: boolean; item: HousekeepingTask | null }>({ open: false, item: null });
   const [paymentModal, setPaymentModal] = useState<{ open: boolean; item: PaymentRecord | null }>({ open: false, item: null });
   const [userModal, setUserModal] = useState<{ open: boolean; item: AdminUserAccount | null }>({ open: false, item: null });
+
+  const openRoomModal = (item: RoomItem | null) => {
+    const type = item?.name ?? "Deluxe Room";
+    const preset = roomTypePresets[type] ?? roomTypePresets["Deluxe Room"];
+    setRoomTypeDraft(type);
+    setRoomPhotoDraft(item?.photo || preset.photo);
+    setRoomRateDraft(item?.rateNum ?? preset.rateNum);
+    setRoomSizeDraft(item?.size ?? preset.size);
+    setRoomBedDraft(item?.bed ?? preset.bed);
+    setRoomViewDraft(item?.view ?? preset.view);
+    setRoomGuestsDraft(item?.maxGuests ?? preset.maxGuests);
+    setRoomModal({ open: true, item });
+  };
+
+  const handleRoomTypeChange = (nextType: string) => {
+    setRoomTypeDraft(nextType);
+    const preset = roomTypePresets[nextType];
+    if (preset) {
+      setRoomPhotoDraft(preset.photo);
+      if (!roomModal.item) {
+        setRoomRateDraft(preset.rateNum);
+        setRoomSizeDraft(preset.size);
+        setRoomBedDraft(preset.bed);
+        setRoomViewDraft(preset.view);
+        setRoomGuestsDraft(preset.maxGuests);
+      }
+    }
+  };
 
   const notify = (title: string, detail: string) => {
     setToast({ title, detail });
@@ -101,15 +255,24 @@ export function AdminApp({ email }: { email: string }) {
   };
 
   const applyData = useCallback(
-    ([resData, roomData, guestData, taskData, payData, userData]: Awaited<
-      ReturnType<typeof fetchAdminData>
-    >) => {
+    ([
+      resData,
+      roomData,
+      guestData,
+      taskData,
+      payData,
+      userData,
+      activityData,
+      notifData,
+    ]: Awaited<ReturnType<typeof fetchAdminData>>) => {
       setReservations(resData);
       setRooms(roomData);
       setGuests(guestData);
       setTasks(taskData);
       setPayments(payData);
       setUsers(userData);
+      setActivities(activityData);
+      setNotifications(notifData);
       setError(null);
     },
     [],
@@ -149,6 +312,64 @@ export function AdminApp({ email }: { email: string }) {
       active = false;
     };
   }, [applyData]);
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInput.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
+
+  const markOneNotificationRead = (id: string) => {
+    const previous = notifications;
+    setNotifications((items) =>
+      items.map((item) => (item.id === id ? { ...item, unread: false } : item)),
+    );
+    void apiRequest("/api/notifications", {
+      method: "PATCH",
+      body: JSON.stringify({ id }),
+    }).catch((err: unknown) => {
+      setNotifications(previous);
+      notify(
+        "Could not update notification",
+        err instanceof Error ? err.message : "Please try again.",
+      );
+    });
+  };
+
+  const markAllNotifications = () => {
+    const previous = notifications;
+    setNotifications((items) =>
+      items.map((item) => ({ ...item, unread: false })),
+    );
+    void apiRequest("/api/notifications", { method: "PATCH" }).catch(
+      (err: unknown) => {
+        setNotifications(previous);
+        notify(
+          "Could not update notifications",
+          err instanceof Error ? err.message : "Please try again.",
+        );
+      },
+    );
+  };
+
+  const clearReadNotificationList = () => {
+    const previous = notifications;
+    setNotifications((items) => items.filter((item) => item.unread));
+    void apiRequest("/api/notifications", { method: "DELETE" }).catch(
+      (err: unknown) => {
+        setNotifications(previous);
+        notify(
+          "Could not clear notifications",
+          err instanceof Error ? err.message : "Please try again.",
+        );
+      },
+    );
+  };
 
   const signOut = async () => {
     try {
@@ -225,18 +446,20 @@ export function AdminApp({ email }: { email: string }) {
   const saveRoom = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const name = String(form.get("name"));
     const payload = {
       number: String(form.get("number")).trim(),
       floor: String(form.get("floor")).trim(),
-      name,
-      rateNum: Number(form.get("rateNum")),
-      size: String(form.get("size")).trim(),
-      bed: String(form.get("bed")).trim(),
-      view: String(form.get("view")).trim(),
-      maxGuests: Number(form.get("maxGuests")),
+      name: roomTypeDraft,
+      rateNum: Number(roomRateDraft),
+      size: roomSizeDraft.trim(),
+      bed: roomBedDraft.trim(),
+      view: roomViewDraft.trim(),
+      maxGuests: Number(roomGuestsDraft),
       status: String(form.get("status")) as RoomStatus,
-      photo: roomPhotos[name] ?? "/cortevas_room_deluxe_960x540.jpeg",
+      photo:
+        roomPhotoDraft ||
+        roomTypePresets[roomTypeDraft]?.photo ||
+        "/cortevas_room_deluxe_960x540.jpeg",
       description: String(form.get("description")).trim(),
       perks: String(form.get("perks"))
         .split(",")
@@ -432,16 +655,18 @@ export function AdminApp({ email }: { email: string }) {
     `${u.email} ${u.role}`.toLowerCase().includes(q),
   );
 
-  const totalCollected = payments
-    .filter((p) => p.status === "Paid")
-    .reduce((sum, p) => sum + p.amountNum, 0);
-
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <span className="brand-mark">C</span>
-          <span>
+    <div className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+      <aside className={`sidebar ${sidebarCollapsed ? "is-collapsed" : ""}`}>
+        <div className="brand" title="Cortevas Admin Control">
+          <Image
+            alt=""
+            className="brand-mark-image"
+            height={40}
+            src="/logo-hotell.jpeg"
+            width={40}
+          />
+          <span className="brand-copy">
             <strong>CORTEVAS</strong>
             <small>ADMIN CONTROL</small>
           </span>
@@ -452,13 +677,15 @@ export function AdminApp({ email }: { email: string }) {
           {navItems.map((item) => (
             <button
               aria-current={section === item.key ? "page" : undefined}
+              aria-label={item.label}
               className={`nav-link ${section === item.key ? "active" : ""}`}
               key={item.key}
               onClick={() => setSection(item.key)}
+              title={item.label}
               type="button"
             >
               <Icon name={item.icon} />
-              <span>{item.label}</span>
+              <span className="nav-label">{item.label}</span>
               {item.key === "Users" && (
                 <span className="nav-count">{users.length}</span>
               )}
@@ -467,17 +694,22 @@ export function AdminApp({ email }: { email: string }) {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="shift-card">
-            <span className="shift-indicator" />
-            <span>
-              <small>ROLE ACCESS</small>
-              <strong>Administrator · Full CRUD</strong>
-            </span>
-          </div>
           <button
+            aria-expanded={!sidebarCollapsed}
+            aria-label={sidebarCollapsed ? "Maximize sidebar" : "Minimize sidebar"}
+            className="sidebar-collapse-btn"
+            onClick={() => setSidebarCollapsed((prev) => !prev)}
+            title={sidebarCollapsed ? "Maximize sidebar" : "Minimize sidebar"}
+            type="button"
+          >
+            <Icon name="chevron" size={16} />
+            <span className="nav-label">Minimize</span>
+          </button>
+          <button
+            aria-label={`Sign out (${email})`}
             className="profile-button"
             onClick={() => void signOut()}
-            title="Sign out"
+            title={`Sign out (${email})`}
             type="button"
           >
             <span className="avatar">AD</span>
@@ -495,7 +727,9 @@ export function AdminApp({ email }: { email: string }) {
           <div className="breadcrumbs">
             <span>Admin</span>
             <Icon name="chevron" size={14} />
-            <strong>{section}</strong>
+            <strong>
+              {navItems.find((i) => i.key === section)?.label ?? section}
+            </strong>
             <span className="topbar-mode-pill">Full CRUD</span>
           </div>
           <div className="topbar-actions">
@@ -505,9 +739,10 @@ export function AdminApp({ email }: { email: string }) {
                 aria-label="Filter admin records"
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search records..."
+                ref={searchInput}
                 value={search}
               />
-              {search && (
+              {search ? (
                 <button
                   aria-label="Clear search"
                   className="search-clear"
@@ -516,8 +751,18 @@ export function AdminApp({ email }: { email: string }) {
                 >
                   <Icon name="close" size={11} />
                 </button>
+              ) : (
+                <kbd>⌘ K</kbd>
               )}
             </label>
+
+            <NotificationsBell
+              notifications={notifications}
+              onClearRead={clearReadNotificationList}
+              onMarkAllRead={markAllNotifications}
+              onMarkOneRead={markOneNotificationRead}
+            />
+
             <button
               className="button button-secondary"
               onClick={() => void loadAll()}
@@ -551,17 +796,36 @@ export function AdminApp({ email }: { email: string }) {
           ) : (
             <>
               {section === "Overview" && (
-                <div className="animate-in">
-                  <header className="page-heading">
-                    <div>
-                      <p className="eyebrow">ADMINISTRATOR CONSOLE</p>
-                      <h1>System &amp; Data Management</h1>
-                      <p className="heading-subtitle">
-                        Create, inspect, edit, and delete hotel records and staff
-                        accounts in MySQL.
-                      </p>
-                    </div>
-                    <div className="heading-actions">
+                <HotelPulseOverview
+                  activities={activities}
+                  eyebrow="ADMINISTRATOR CONSOLE"
+                  footerSlot={
+                    <section className="task-stats">
+                      <article
+                        className="panel metric-clickable"
+                        onClick={() => setSection("Guests")}
+                      >
+                        <span>GUEST DIRECTORY</span>
+                        <strong>{guests.length}</strong>
+                        <small>Registered guest profiles</small>
+                      </article>
+                      <article
+                        className="panel metric-clickable"
+                        onClick={() => setSection("Users")}
+                      >
+                        <span>STAFF ACCOUNTS</span>
+                        <strong>{users.length}</strong>
+                        <small>Admin, Manager &amp; Staff roles</small>
+                      </article>
+                      <article className="panel">
+                        <span>ACCESS LEVEL</span>
+                        <strong>FULL CRUD</strong>
+                        <small>Create · Read · Update · Delete</small>
+                      </article>
+                    </section>
+                  }
+                  headerAction={
+                    <>
                       <button
                         className="button button-secondary"
                         onClick={() => setSection("Users")}
@@ -578,114 +842,16 @@ export function AdminApp({ email }: { email: string }) {
                         <Icon name="plus" size={16} />
                         New Reservation
                       </button>
-                    </div>
-                  </header>
-
-                  <section className="metric-grid">
-                    <article
-                      className="metric-card metric-card-featured"
-                      onClick={() => setSection("Reservations")}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <div className="metric-top">
-                        <span className="metric-label">Reservations</span>
-                        <span className="metric-icon">
-                          <Icon name="calendar" />
-                        </span>
-                      </div>
-                      <strong className="metric-value">
-                        {reservations.length}
-                      </strong>
-                      <div className="metric-foot">
-                        <span>Click to manage CRUD</span>
-                      </div>
-                    </article>
-
-                    <article
-                      className="metric-card"
-                      onClick={() => setSection("Rooms")}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <div className="metric-top">
-                        <span className="metric-label">Suites &amp; Rooms</span>
-                        <span className="metric-icon">
-                          <Icon name="bed" />
-                        </span>
-                      </div>
-                      <strong className="metric-value">{rooms.length}</strong>
-                      <div className="metric-foot">
-                        <span>
-                          {rooms.filter((r) => r.status === "Available").length}{" "}
-                          available
-                        </span>
-                      </div>
-                    </article>
-
-                    <article
-                      className="metric-card"
-                      onClick={() => setSection("Guests")}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <div className="metric-top">
-                        <span className="metric-label">Guests</span>
-                        <span className="metric-icon">
-                          <Icon name="users" />
-                        </span>
-                      </div>
-                      <strong className="metric-value">{guests.length}</strong>
-                      <div className="metric-foot">
-                        <span>Registered profiles</span>
-                      </div>
-                    </article>
-
-                    <article
-                      className="metric-card"
-                      onClick={() => setSection("Payments")}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <div className="metric-top">
-                        <span className="metric-label">Collected</span>
-                        <span className="metric-icon">
-                          <Icon name="card" />
-                        </span>
-                      </div>
-                      <strong className="metric-value revenue-value">
-                        {formatIDRShort(totalCollected)}
-                      </strong>
-                      <div className="metric-foot">
-                        <span>{payments.length} transactions</span>
-                      </div>
-                    </article>
-                  </section>
-
-                  <section className="task-stats">
-                    <article
-                      className="panel"
-                      onClick={() => setSection("Housekeeping")}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <span>HOUSEKEEPING TASKS</span>
-                      <strong>{tasks.length}</strong>
-                      <small>
-                        {tasks.filter((t) => !t.done).length} pending tasks
-                      </small>
-                    </article>
-                    <article
-                      className="panel"
-                      onClick={() => setSection("Users")}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <span>DATABASE ACCOUNTS</span>
-                      <strong>{users.length}</strong>
-                      <small>Admin, Manager &amp; Staff roles</small>
-                    </article>
-                    <article className="panel">
-                      <span>ROLE PERMISSIONS</span>
-                      <strong>FULL CRUD</strong>
-                      <small>Create · Read · Update · Delete</small>
-                    </article>
-                  </section>
-                </div>
+                    </>
+                  }
+                  onNavigateSection={(target) => setSection(target)}
+                  payments={payments}
+                  reservations={reservations}
+                  rooms={rooms}
+                  subtitle="A clear snapshot of hotel operations, guest stays, and system activity."
+                  tasks={tasks}
+                  title="Hotel & System Overview"
+                />
               )}
 
               {section === "Reservations" && (
@@ -808,7 +974,7 @@ export function AdminApp({ email }: { email: string }) {
                     </div>
                     <button
                       className="button button-primary"
-                      onClick={() => setRoomModal({ open: true, item: null })}
+                      onClick={() => openRoomModal(null)}
                       type="button"
                     >
                       <Icon name="plus" size={16} />
@@ -816,92 +982,102 @@ export function AdminApp({ email }: { email: string }) {
                     </button>
                   </header>
 
-                  <section className="panel list-panel">
-                    <div className="table-scroll">
-                      <table className="data-table full-table">
-                        <thead>
-                          <tr>
-                            <th>ROOM</th>
-                            <th>CATEGORY</th>
-                            <th>SPECS</th>
-                            <th>RATE / NIGHT</th>
-                            <th>STATUS</th>
-                            <th>ACTIONS</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {filteredRooms.map((room) => (
-                            <tr key={room.number}>
-                              <td>
-                                <span className="guest-name">
-                                  Suite {room.number}
-                                </span>
-                                <small>{room.floor}</small>
-                              </td>
-                              <td>
-                                {room.name}
-                                <small>{room.view}</small>
-                              </td>
-                              <td>
-                                {room.size} · {room.bed}
-                                <small>{room.guests}</small>
-                              </td>
-                              <td>
-                                <strong>{room.rate}</strong>
-                              </td>
-                              <td>
-                                <StatusBadge value={room.status} />
-                              </td>
-                              <td>
-                                <div className="row-actions-group">
-                                  <button
-                                    className="row-action"
-                                    onClick={() =>
-                                      setRoomModal({ open: true, item: room })
-                                    }
-                                    type="button"
-                                  >
-                                    <Icon name="edit" size={13} /> Edit
-                                  </button>
-                                  <button
-                                    className="row-action row-action-ghost"
-                                    onClick={() =>
-                                      setConfirmDelete({
-                                        title: `Delete Suite ${room.number}?`,
-                                        detail:
-                                          "Rooms referenced by existing reservations or tasks cannot be deleted until those records are removed.",
-                                        onConfirm: async () => {
-                                          await apiRequest(
-                                            `/api/rooms/${encodeURIComponent(room.number)}`,
-                                            { method: "DELETE" },
-                                          );
-                                          notify(
-                                            "Suite deleted",
-                                            `Room ${room.number} removed.`,
-                                          );
-                                          await loadAll();
-                                        },
-                                      })
-                                    }
-                                    type="button"
-                                  >
-                                    <Icon name="trash" size={13} /> Delete
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                          {filteredRooms.length === 0 && (
-                            <tr>
-                              <td className="no-results" colSpan={6}>
-                                No rooms found.
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
+                  <section className="room-grid">
+                    {filteredRooms.map((room) => (
+                      <article className="room-card" key={room.number}>
+                        <div className="room-image">
+                          <Image
+                            alt={`${room.name} interior`}
+                            className="room-photo"
+                            fill
+                            sizes="(max-width: 900px) 100vw, 33vw"
+                            src={room.photo}
+                          />
+                          <span className="room-number">
+                            Suite {room.number}
+                          </span>
+                          <StatusBadge value={room.status} />
+                        </div>
+                        <div className="room-info">
+                          <div className="room-title">
+                            <h2>{room.name}</h2>
+                            <strong>
+                              {room.rate}
+                              <small>/night</small>
+                            </strong>
+                          </div>
+                          <div className="room-details">
+                            <span>
+                              <Icon name="bed" size={14} />
+                              {room.bed}
+                            </span>
+                            <span>
+                              <Icon name="compass" size={14} />
+                              {room.view}
+                            </span>
+                            <span>
+                              <Icon name="users" size={14} />
+                              {room.guests}
+                            </span>
+                            <span>
+                              <Icon name="grid" size={14} />
+                              {room.size}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="room-card-footer">
+                          <span className="room-amenities">
+                            <Icon name="wifi" size={15} />
+                            <Icon name="coffee" size={15} />
+                            <span>{room.floor}</span>
+                          </span>
+                          <div className="room-card-actions">
+                            <button
+                              aria-label={`Edit Suite ${room.number}`}
+                              className="room-action-edit"
+                              onClick={() => openRoomModal(room)}
+                              type="button"
+                            >
+                              <Icon name="edit" size={13} />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              aria-label={`Delete Suite ${room.number}`}
+                              className="room-action-delete"
+                              onClick={() =>
+                                setConfirmDelete({
+                                  title: `Delete Suite ${room.number}?`,
+                                  detail:
+                                    "Rooms referenced by existing reservations or tasks cannot be deleted until those records are removed.",
+                                  onConfirm: async () => {
+                                    await apiRequest(
+                                      `/api/rooms/${encodeURIComponent(room.number)}`,
+                                      { method: "DELETE" },
+                                    );
+                                    notify(
+                                      "Suite deleted",
+                                      `Room ${room.number} removed.`,
+                                    );
+                                    await loadAll();
+                                  },
+                                })
+                              }
+                              title={`Delete Suite ${room.number}`}
+                              type="button"
+                            >
+                              <Icon name="trash" size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
                   </section>
+
+                  {filteredRooms.length === 0 && (
+                    <div className="panel" style={{ padding: 36, textAlign: "center" }}>
+                      <p className="heading-subtitle">No rooms match your filter.</p>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1370,23 +1546,16 @@ export function AdminApp({ email }: { email: string }) {
         onClose={() => setResModal({ open: false, item: null })}
         open={resModal.open}
       >
-        <div className="dialog-heading">
-          <div>
-            <p className="eyebrow">ADMIN CRUD</p>
-            <h1 id="admin-res-modal-title">
-              {resModal.item ? `Edit ${resModal.item.id}` : "Create Reservation"}
-            </h1>
-            <p>Changes sync directly with MySQL room availability.</p>
-          </div>
-          <button
-            aria-label="Close"
-            className="icon-button"
-            onClick={() => setResModal({ open: false, item: null })}
-            type="button"
-          >
-            <Icon name="close" />
-          </button>
-        </div>
+        <AdminDialogHeader
+          eyebrow="ADMIN CRUD · RESERVATIONS"
+          icon="calendar"
+          onClose={() => setResModal({ open: false, item: null })}
+          subtitle="Changes sync directly with MySQL room availability."
+          title={
+            resModal.item ? `Edit ${resModal.item.id}` : "Create Reservation"
+          }
+          titleId="admin-res-modal-title"
+        />
         <form
           className="reservation-form"
           key={resModal.item?.id ?? "new-res"}
@@ -1399,6 +1568,7 @@ export function AdminApp({ email }: { email: string }) {
                 autoFocus
                 defaultValue={resModal.item?.guest ?? ""}
                 name="guest"
+                placeholder="e.g. Raka Pradipta"
                 required
               />
             </label>
@@ -1407,6 +1577,7 @@ export function AdminApp({ email }: { email: string }) {
               <input
                 defaultValue={resModal.item?.email ?? ""}
                 name="email"
+                placeholder="guest@email.com"
                 required
                 type="email"
               />
@@ -1415,7 +1586,11 @@ export function AdminApp({ email }: { email: string }) {
           <div className="form-grid">
             <label>
               Phone
-              <input defaultValue={resModal.item?.phone ?? ""} name="phone" />
+              <input
+                defaultValue={resModal.item?.phone ?? ""}
+                name="phone"
+                placeholder="+62 812-0000-0000"
+              />
             </label>
             <label>
               Suite
@@ -1497,17 +1672,24 @@ export function AdminApp({ email }: { email: string }) {
               </select>
             </label>
           </div>
-          <label className="remember-option">
+          <label className="dialog-toggle-card">
             <input
               defaultChecked={resModal.item?.vip ?? false}
               name="vip"
               type="checkbox"
             />
-            Mark as VIP stay
+            <span>
+              <strong>Mark as VIP stay</strong>
+              <small>Prioritize welcome amenities &amp; concierge setup</small>
+            </span>
           </label>
           <label>
             Notes
-            <textarea defaultValue={resModal.item?.notes ?? ""} name="notes" />
+            <textarea
+              defaultValue={resModal.item?.notes ?? ""}
+              name="notes"
+              placeholder="Special requests, high floor, airport pickup..."
+            />
           </label>
           <div className="dialog-actions">
             <button
@@ -1518,6 +1700,7 @@ export function AdminApp({ email }: { email: string }) {
               Cancel
             </button>
             <button className="button button-primary" type="submit">
+              <Icon name="check" size={15} />
               Save Reservation
             </button>
           </div>
@@ -1529,57 +1712,69 @@ export function AdminApp({ email }: { email: string }) {
         labelledBy="admin-room-modal-title"
         onClose={() => setRoomModal({ open: false, item: null })}
         open={roomModal.open}
+        wide
       >
-        <div className="dialog-heading">
-          <div>
-            <p className="eyebrow">ADMIN CRUD</p>
-            <h1 id="admin-room-modal-title">
-              {roomModal.item
-                ? `Edit Suite ${roomModal.item.number}`
-                : "Create Suite"}
-            </h1>
-            <p>Configure suite attributes, pricing, and status.</p>
-          </div>
-          <button
-            aria-label="Close"
-            className="icon-button"
-            onClick={() => setRoomModal({ open: false, item: null })}
-            type="button"
-          >
-            <Icon name="close" />
-          </button>
-        </div>
+        <AdminDialogHeader
+          eyebrow="ADMIN CRUD · SUITES"
+          icon="bed"
+          onClose={() => setRoomModal({ open: false, item: null })}
+          subtitle="Pick a room type to automatically match its suite photo, or customize details."
+          title={
+            roomModal.item
+              ? `Edit Suite ${roomModal.item.number}`
+              : "Create Suite"
+          }
+          titleId="admin-room-modal-title"
+        />
         <form
           className="reservation-form"
           key={roomModal.item?.number ?? "new-room"}
           onSubmit={(e) => void saveRoom(e)}
         >
-          <div className="form-grid">
-            <label>
-              Room number
-              <input
-                autoFocus
-                defaultValue={roomModal.item?.number ?? ""}
-                name="number"
-                readOnly={Boolean(roomModal.item)}
-                required
+          <div className="room-modal-media-box">
+            <div className="room-modal-preview">
+              <Image
+                alt={`${roomTypeDraft} preview`}
+                fill
+                sizes="720px"
+                src={roomPhotoDraft}
               />
-            </label>
-            <label>
-              Floor
-              <input
-                defaultValue={roomModal.item?.floor ?? "Floor 5"}
-                name="floor"
-                required
-              />
-            </label>
+              <span className="room-modal-preview-badge">
+                <Icon name="sparkles" size={13} />
+                {roomTypeDraft} · Auto-matched photo
+              </span>
+            </div>
+
+            <div className="room-photo-thumbs" role="group" aria-label="Select room photo">
+              {roomPhotoOptions.map((opt) => (
+                <button
+                  aria-pressed={roomPhotoDraft === opt.src}
+                  className={`room-photo-thumb ${
+                    roomPhotoDraft === opt.src ? "is-selected" : ""
+                  }`}
+                  key={opt.src}
+                  onClick={() => setRoomPhotoDraft(opt.src)}
+                  type="button"
+                >
+                  <Image
+                    alt={opt.label}
+                    fill
+                    sizes="120px"
+                    src={opt.src}
+                  />
+                  <span>{opt.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
+
           <div className="form-grid">
             <label>
-              Suite name
+              Room type
               <select
-                defaultValue={roomModal.item?.name ?? "Deluxe Room"}
                 name="name"
+                onChange={(e) => handleRoomTypeChange(e.target.value)}
+                value={roomTypeDraft}
               >
                 <option value="Deluxe Room">Deluxe Room</option>
                 <option value="Grand Deluxe">Grand Deluxe</option>
@@ -1589,14 +1784,36 @@ export function AdminApp({ email }: { email: string }) {
               </select>
             </label>
             <label>
+              Room number
+              <input
+                autoFocus={!roomModal.item}
+                defaultValue={roomModal.item?.number ?? ""}
+                name="number"
+                placeholder="e.g. 502"
+                readOnly={Boolean(roomModal.item)}
+                required
+              />
+            </label>
+          </div>
+          <div className="form-grid">
+            <label>
+              Floor
+              <input
+                defaultValue={roomModal.item?.floor ?? "Floor 5"}
+                name="floor"
+                required
+              />
+            </label>
+            <label>
               Rate (IDR)
               <input
-                defaultValue={roomModal.item?.rateNum ?? 4200000}
                 min={100000}
                 name="rateNum"
+                onChange={(e) => setRoomRateDraft(Number(e.target.value))}
                 required
                 step={50000}
                 type="number"
+                value={roomRateDraft}
               />
             </label>
           </div>
@@ -1604,17 +1821,19 @@ export function AdminApp({ email }: { email: string }) {
             <label>
               Size
               <input
-                defaultValue={roomModal.item?.size ?? "48 m²"}
                 name="size"
+                onChange={(e) => setRoomSizeDraft(e.target.value)}
                 required
+                value={roomSizeDraft}
               />
             </label>
             <label>
               Bed
               <input
-                defaultValue={roomModal.item?.bed ?? "King Bed"}
                 name="bed"
+                onChange={(e) => setRoomBedDraft(e.target.value)}
                 required
+                value={roomBedDraft}
               />
             </label>
           </div>
@@ -1622,20 +1841,22 @@ export function AdminApp({ email }: { email: string }) {
             <label>
               View
               <input
-                defaultValue={roomModal.item?.view ?? "City Skyline"}
                 name="view"
+                onChange={(e) => setRoomViewDraft(e.target.value)}
                 required
+                value={roomViewDraft}
               />
             </label>
             <label>
               Max guests
               <input
-                defaultValue={roomModal.item?.maxGuests ?? 2}
                 max={10}
                 min={1}
                 name="maxGuests"
+                onChange={(e) => setRoomGuestsDraft(Number(e.target.value))}
                 required
                 type="number"
+                value={roomGuestsDraft}
               />
             </label>
           </div>
@@ -1667,6 +1888,7 @@ export function AdminApp({ email }: { email: string }) {
             <textarea
               defaultValue={roomModal.item?.description ?? ""}
               name="description"
+              placeholder="Describe the suite ambience, layout, and signature comforts..."
               required
             />
           </label>
@@ -1679,6 +1901,7 @@ export function AdminApp({ email }: { email: string }) {
               Cancel
             </button>
             <button className="button button-primary" type="submit">
+              <Icon name="check" size={15} />
               Save Suite
             </button>
           </div>
@@ -1691,23 +1914,14 @@ export function AdminApp({ email }: { email: string }) {
         onClose={() => setGuestModal({ open: false, item: null })}
         open={guestModal.open}
       >
-        <div className="dialog-heading">
-          <div>
-            <p className="eyebrow">ADMIN CRUD</p>
-            <h1 id="admin-guest-modal-title">
-              {guestModal.item ? `Edit ${guestModal.item.name}` : "Create Guest"}
-            </h1>
-            <p>Manage guest profile details and tier.</p>
-          </div>
-          <button
-            aria-label="Close"
-            className="icon-button"
-            onClick={() => setGuestModal({ open: false, item: null })}
-            type="button"
-          >
-            <Icon name="close" />
-          </button>
-        </div>
+        <AdminDialogHeader
+          eyebrow="ADMIN CRUD · GUEST CRM"
+          icon="users"
+          onClose={() => setGuestModal({ open: false, item: null })}
+          subtitle="Manage guest profile details and loyalty tier."
+          title={guestModal.item ? `Edit ${guestModal.item.name}` : "Create Guest"}
+          titleId="admin-guest-modal-title"
+        />
         <form
           className="reservation-form"
           key={guestModal.item?.id ?? "new-guest"}
@@ -1719,6 +1933,7 @@ export function AdminApp({ email }: { email: string }) {
               autoFocus
               defaultValue={guestModal.item?.name ?? ""}
               name="name"
+              placeholder="Full name"
               required
             />
           </label>
@@ -1728,6 +1943,7 @@ export function AdminApp({ email }: { email: string }) {
               <input
                 defaultValue={guestModal.item?.email ?? ""}
                 name="email"
+                placeholder="guest@email.com"
                 required
                 type="email"
               />
@@ -1737,6 +1953,7 @@ export function AdminApp({ email }: { email: string }) {
               <input
                 defaultValue={guestModal.item?.phone ?? ""}
                 name="phone"
+                placeholder="+62 812-0000-0000"
                 required
               />
             </label>
@@ -1754,6 +1971,7 @@ export function AdminApp({ email }: { email: string }) {
             <textarea
               defaultValue={guestModal.item?.preferences ?? ""}
               name="preferences"
+              placeholder="Pillow preference, dietary notes, welcome drink..."
             />
           </label>
           <div className="dialog-actions">
@@ -1765,6 +1983,7 @@ export function AdminApp({ email }: { email: string }) {
               Cancel
             </button>
             <button className="button button-primary" type="submit">
+              <Icon name="check" size={15} />
               Save Guest
             </button>
           </div>
@@ -1777,23 +1996,14 @@ export function AdminApp({ email }: { email: string }) {
         onClose={() => setTaskModal({ open: false, item: null })}
         open={taskModal.open}
       >
-        <div className="dialog-heading">
-          <div>
-            <p className="eyebrow">ADMIN CRUD</p>
-            <h1 id="admin-task-modal-title">
-              {taskModal.item ? `Edit ${taskModal.item.id}` : "Create Task"}
-            </h1>
-            <p>Assign or modify room housekeeping tasks.</p>
-          </div>
-          <button
-            aria-label="Close"
-            className="icon-button"
-            onClick={() => setTaskModal({ open: false, item: null })}
-            type="button"
-          >
-            <Icon name="close" />
-          </button>
-        </div>
+        <AdminDialogHeader
+          eyebrow="ADMIN CRUD · HOUSEKEEPING"
+          icon="sparkles"
+          onClose={() => setTaskModal({ open: false, item: null })}
+          subtitle="Assign or modify room housekeeping tasks."
+          title={taskModal.item ? `Edit ${taskModal.item.id}` : "Create Task"}
+          titleId="admin-task-modal-title"
+        />
         <form
           className="reservation-form"
           key={taskModal.item?.id ?? "new-task"}
@@ -1828,6 +2038,7 @@ export function AdminApp({ email }: { email: string }) {
               autoFocus
               defaultValue={taskModal.item?.task ?? ""}
               name="task"
+              placeholder="e.g. Deep clean & fresh linen turndown"
               required
             />
           </label>
@@ -1860,13 +2071,16 @@ export function AdminApp({ email }: { email: string }) {
               <option value="Attention">Attention</option>
             </select>
           </label>
-          <label className="remember-option">
+          <label className="dialog-toggle-card">
             <input
               defaultChecked={taskModal.item?.done ?? false}
               name="done"
               type="checkbox"
             />
-            Completed (mark room ready)
+            <span>
+              <strong>Completed (mark room ready)</strong>
+              <small>Room status updates automatically when marked done</small>
+            </span>
           </label>
           <div className="dialog-actions">
             <button
@@ -1877,6 +2091,7 @@ export function AdminApp({ email }: { email: string }) {
               Cancel
             </button>
             <button className="button button-primary" type="submit">
+              <Icon name="check" size={15} />
               Save Task
             </button>
           </div>
@@ -1889,25 +2104,16 @@ export function AdminApp({ email }: { email: string }) {
         onClose={() => setPaymentModal({ open: false, item: null })}
         open={paymentModal.open}
       >
-        <div className="dialog-heading">
-          <div>
-            <p className="eyebrow">ADMIN CRUD</p>
-            <h1 id="admin-payment-modal-title">
-              {paymentModal.item
-                ? `Edit ${paymentModal.item.id}`
-                : "Create Payment"}
-            </h1>
-            <p>Manage folio billing records.</p>
-          </div>
-          <button
-            aria-label="Close"
-            className="icon-button"
-            onClick={() => setPaymentModal({ open: false, item: null })}
-            type="button"
-          >
-            <Icon name="close" />
-          </button>
-        </div>
+        <AdminDialogHeader
+          eyebrow="ADMIN CRUD · PAYMENTS"
+          icon="card"
+          onClose={() => setPaymentModal({ open: false, item: null })}
+          subtitle="Manage folio billing records."
+          title={
+            paymentModal.item ? `Edit ${paymentModal.item.id}` : "Create Payment"
+          }
+          titleId="admin-payment-modal-title"
+        />
         <form
           className="reservation-form"
           key={paymentModal.item?.id ?? "new-payment"}
@@ -1919,6 +2125,7 @@ export function AdminApp({ email }: { email: string }) {
               autoFocus
               defaultValue={paymentModal.item?.guest ?? ""}
               name="guest"
+              placeholder="Guest full name"
               required
             />
           </label>
@@ -1927,6 +2134,7 @@ export function AdminApp({ email }: { email: string }) {
             <input
               defaultValue={paymentModal.item?.description ?? ""}
               name="description"
+              placeholder="e.g. 3-night Executive Suite folio"
               required
             />
           </label>
@@ -1975,6 +2183,7 @@ export function AdminApp({ email }: { email: string }) {
               Cancel
             </button>
             <button className="button button-primary" type="submit">
+              <Icon name="check" size={15} />
               Save Payment
             </button>
           </div>
@@ -1987,29 +2196,22 @@ export function AdminApp({ email }: { email: string }) {
         onClose={() => setUserModal({ open: false, item: null })}
         open={userModal.open}
       >
-        <div className="dialog-heading">
-          <div>
-            <p className="eyebrow">ADMIN CRUD · ACCOUNTS</p>
-            <h1 id="admin-user-modal-title">
-              {userModal.item
-                ? `Edit ${userModal.item.email}`
-                : "Create Staff / Admin Account"}
-            </h1>
-            <p>
-              {userModal.item
-                ? "Update role or set a new password (leave blank to keep current password)."
-                : "Password must be at least 8 characters."}
-            </p>
-          </div>
-          <button
-            aria-label="Close"
-            className="icon-button"
-            onClick={() => setUserModal({ open: false, item: null })}
-            type="button"
-          >
-            <Icon name="close" />
-          </button>
-        </div>
+        <AdminDialogHeader
+          eyebrow="ADMIN CRUD · ACCOUNTS"
+          icon="shield"
+          onClose={() => setUserModal({ open: false, item: null })}
+          subtitle={
+            userModal.item
+              ? "Update role or set a new password (leave blank to keep current password)."
+              : "Password must be at least 8 characters."
+          }
+          title={
+            userModal.item
+              ? `Edit ${userModal.item.email}`
+              : "Create Staff / Admin Account"
+          }
+          titleId="admin-user-modal-title"
+        />
         <form
           className="reservation-form"
           key={userModal.item?.email ?? "new-user"}
@@ -2021,6 +2223,7 @@ export function AdminApp({ email }: { email: string }) {
               autoFocus
               defaultValue={userModal.item?.email ?? ""}
               name="email"
+              placeholder="staff@cortevas.com"
               readOnly={Boolean(userModal.item)}
               required
               type="email"
@@ -2058,6 +2261,7 @@ export function AdminApp({ email }: { email: string }) {
               Cancel
             </button>
             <button className="button button-primary" type="submit">
+              <Icon name="check" size={15} />
               Save Account
             </button>
           </div>
@@ -2072,21 +2276,16 @@ export function AdminApp({ email }: { email: string }) {
       >
         {confirmDelete && (
           <>
-            <div className="dialog-heading">
-              <div>
-                <p className="eyebrow">CONFIRM DELETION</p>
-                <h1 id="admin-confirm-delete-title">{confirmDelete.title}</h1>
-                <p>{confirmDelete.detail}</p>
-              </div>
-              <button
-                aria-label="Close"
-                className="icon-button"
-                onClick={() => setConfirmDelete(null)}
-                type="button"
-              >
-                <Icon name="close" />
-              </button>
-            </div>
+            <AdminDialogHeader
+              danger
+              eyebrow="CONFIRM DELETION"
+              icon="trash"
+              onClose={() => setConfirmDelete(null)}
+              subtitle="This action permanently removes the record from MySQL."
+              title={confirmDelete.title}
+              titleId="admin-confirm-delete-title"
+            />
+            <div className="dialog-danger-note">{confirmDelete.detail}</div>
             <div className="dialog-actions">
               <button
                 autoFocus
@@ -2097,11 +2296,12 @@ export function AdminApp({ email }: { email: string }) {
                 Cancel
               </button>
               <button
-                className="button button-primary"
+                className="button button-danger"
                 disabled={deleting}
                 onClick={() => void runDelete()}
                 type="button"
               >
+                <Icon name="trash" size={15} />
                 {deleting ? "Deleting…" : "Confirm Delete"}
               </button>
             </div>

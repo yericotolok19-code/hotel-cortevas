@@ -5,7 +5,13 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { BookingShowcase } from "@/components/booking-showcase";
+import { CursorLamp } from "@/components/cursor-lamp";
 import { LandingPage } from "@/components/landing-page";
+import { NotificationsBell } from "@/components/notifications-popover";
+import {
+  PageTransitionCurtain,
+  usePageTransition,
+} from "@/components/page-transition";
 import {
   Dashboard,
   HotelSection,
@@ -19,7 +25,6 @@ import {
   type NotificationItem,
   type PageKey,
   type PaymentRecord,
-  type PropertyInfo,
   type Reservation,
   type RoomItem,
 } from "@/components/hotel-data";
@@ -59,25 +64,23 @@ function loadOperationalData() {
 
 function Sidebar({
   activePage,
-  activeProperty,
+  collapsed,
   staffEmail,
   reservationCount,
-  onSelectProperty,
   onNavigate,
+  onToggleCollapse,
   onSignOut,
 }: {
   activePage: PageKey;
-  activeProperty: PropertyInfo;
+  collapsed: boolean;
   staffEmail: string;
   reservationCount: number;
-  onSelectProperty: (property: PropertyInfo) => void;
   onNavigate: (page: PageKey) => void;
+  onToggleCollapse: () => void;
   onSignOut: () => void;
 }) {
-  const [propertyMenuOpen, setPropertyMenuOpen] = useState(false);
-
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar ${collapsed ? "is-collapsed" : ""}`}>
       <a
         className="brand"
         href="#top"
@@ -85,79 +88,47 @@ function Sidebar({
           event.preventDefault();
           onNavigate("Book a Stay");
         }}
+        title="Cortevas Hotel & Residence"
       >
-        <span className="brand-mark">C</span>
-        <span>
+        <Image
+          alt=""
+          className="brand-mark-image"
+          height={40}
+          src="/logo-hotell.jpeg"
+          width={40}
+        />
+        <span className="brand-copy">
           <strong>CORTEVAS</strong>
           <small>HOTEL &amp; RESIDENCE</small>
         </span>
       </a>
 
-      <div className="property-picker">
-        <button
-          aria-expanded={propertyMenuOpen}
-          aria-haspopup="listbox"
-          className="property-switch"
-          onClick={() => setPropertyMenuOpen((open) => !open)}
-          type="button"
-        >
-          <span className="property-dot" />
-          <span>
-            <small>PROPERTY</small>
-            <strong>{activeProperty.name}</strong>
-          </span>
-          <Icon name="chevron" size={15} />
-        </button>
-
-        {propertyMenuOpen && (
-          <div className="dropdown-menu" role="listbox" aria-label="Select property">
-            {properties.map((prop) => (
-              <button
-                aria-selected={prop.id === activeProperty.id}
-                className={`dropdown-item ${
-                  prop.id === activeProperty.id ? "selected" : ""
-                }`}
-                key={prop.id}
-                onClick={() => {
-                  onSelectProperty(prop);
-                  setPropertyMenuOpen(false);
-                }}
-                role="option"
-                type="button"
-              >
-                <span>
-                  <strong>{prop.name}</strong>
-                  <small>{prop.location}</small>
-                </span>
-                {prop.id === activeProperty.id && <Icon name="check" size={15} />}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
       <p className="nav-caption">GUEST EXPERIENCE</p>
       <nav className="primary-nav" aria-label="Main navigation">
         <button
           aria-current={activePage === "Landing" ? "page" : undefined}
+          aria-label="Landing Page"
           className={`nav-link ${activePage === "Landing" ? "active" : ""}`}
           onClick={() => onNavigate("Landing")}
+          title="Landing Page"
           type="button"
         >
           <Icon name="star" size={17} />
-          <span>Landing Page</span>
+          <span className="nav-label">Landing Page</span>
         </button>
 
         <button
           aria-current={activePage === "Book a Stay" ? "page" : undefined}
+          aria-label="Book a Stay"
           className={`nav-link featured-nav ${
             activePage === "Book a Stay" ? "active" : ""
           }`}
           onClick={() => onNavigate("Book a Stay")}
+          title="Book a Stay"
           type="button"
         >
           <Icon name="compass" size={18} />
-          <span>Book a Stay</span>
+          <span className="nav-label">Book a Stay</span>
           <span className="nav-badge-gold">LIVE</span>
         </button>
 
@@ -166,13 +137,15 @@ function Sidebar({
         {opsNavigation.map((item) => (
           <button
             aria-current={activePage === item.label ? "page" : undefined}
+            aria-label={item.label}
             className={`nav-link ${activePage === item.label ? "active" : ""}`}
             key={item.label}
             onClick={() => onNavigate(item.label)}
+            title={item.label}
             type="button"
           >
             <Icon name={item.icon} />
-            <span>{item.label}</span>
+            <span className="nav-label">{item.label}</span>
             {item.label === "Reservations" && (
               <span className="nav-count">{reservationCount}</span>
             )}
@@ -181,17 +154,22 @@ function Sidebar({
       </nav>
 
       <div className="sidebar-bottom">
-        <div className="shift-card">
-          <span className="shift-indicator" />
-          <span>
-            <small>YOUR SHIFT · LIVE</small>
-            <strong>Front Desk · Shift A</strong>
-          </span>
-        </div>
         <button
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? "Maximize sidebar" : "Minimize sidebar"}
+          className="sidebar-collapse-btn"
+          onClick={onToggleCollapse}
+          title={collapsed ? "Maximize sidebar" : "Minimize sidebar"}
+          type="button"
+        >
+          <Icon name="chevron" size={16} />
+          <span className="nav-label">Minimize</span>
+        </button>
+        <button
+          aria-label={`Sign out (${staffEmail})`}
           className="profile-button"
           onClick={onSignOut}
-          title="Sign out"
+          title={`Sign out (${staffEmail})`}
           type="button"
         >
           <Image
@@ -215,9 +193,7 @@ function Sidebar({
 export default function HotelApp() {
   const router = useRouter();
   const [activePage, setActivePage] = useState<PageKey>("Book a Stay");
-  const [activeProperty, setActiveProperty] = useState<PropertyInfo>(
-    properties[0],
-  );
+  const activeProperty = properties[0];
   const [search, setSearch] = useState("");
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [rooms, setRooms] = useState<RoomItem[]>([]);
@@ -230,7 +206,6 @@ export default function HotelApp() {
   const [showNewReservation, setShowNewReservation] = useState(false);
   const [prefillRoom, setPrefillRoom] = useState<RoomItem | null>(null);
   const [prefillGuest, setPrefillGuest] = useState<GuestProfile | null>(null);
-  const [notifOpen, setNotifOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [authReady, setAuthReady] = useState(false);
@@ -238,7 +213,9 @@ export default function HotelApp() {
   const [dataLoading, setDataLoading] = useState(true);
   const [dataError, setDataError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
+  const { phase, label, runTransition } = usePageTransition();
   const searchInput = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -624,10 +601,56 @@ export default function HotelApp() {
     }
   };
 
-  const unreadNotifs = notifications.filter((n) => n.unread).length;
   const activeReservationsCount = reservations.filter(
     (r) => r.status === "Confirmed" || r.status === "Checked in",
   ).length;
+
+  const markOneNotificationRead = (id: string) => {
+    const previous = notifications;
+    setNotifications((items) =>
+      items.map((item) => (item.id === id ? { ...item, unread: false } : item)),
+    );
+    void apiRequest("/api/notifications", {
+      method: "PATCH",
+      body: JSON.stringify({ id }),
+    }).catch((error: unknown) => {
+      setNotifications(previous);
+      showToast(
+        "Could not update notification",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    });
+  };
+
+  const markAllNotifications = () => {
+    const previous = notifications;
+    setNotifications((items) =>
+      items.map((notification) => ({ ...notification, unread: false })),
+    );
+    void apiRequest("/api/notifications", { method: "PATCH" }).catch(
+      (error: unknown) => {
+        setNotifications(previous);
+        showToast(
+          "Could not update notifications",
+          error instanceof Error ? error.message : "Please try again.",
+        );
+      },
+    );
+  };
+
+  const clearReadNotificationList = () => {
+    const previous = notifications;
+    setNotifications((items) => items.filter((item) => item.unread));
+    void apiRequest("/api/notifications", { method: "DELETE" }).catch(
+      (error: unknown) => {
+        setNotifications(previous);
+        showToast(
+          "Could not clear notifications",
+          error instanceof Error ? error.message : "Please try again.",
+        );
+      },
+    );
+  };
 
   const handleSignIn = async (email: string, password: string) => {
     const session = await apiRequest<{
@@ -642,18 +665,20 @@ export default function HotelApp() {
       },
     );
     if (session.role === "manager") {
-      router.replace("/manager");
+      runTransition("MANAGER SUITE", () => router.replace("/manager"));
       return;
     }
     if (session.role === "admin") {
-      router.replace("/admin");
+      runTransition("ADMIN SUITE", () => router.replace("/admin"));
       return;
     }
-    setStaffEmail(session.email);
-    setDataLoading(true);
-    setDataError(null);
-    setActivePage("Book a Stay");
-    setSignedIn(true);
+    runTransition("BOOK A STAY", () => {
+      setStaffEmail(session.email);
+      setDataLoading(true);
+      setDataError(null);
+      setActivePage("Book a Stay");
+      setSignedIn(true);
+    });
   };
 
   const handleSignOut = async () => {
@@ -671,17 +696,34 @@ export default function HotelApp() {
     }
   };
 
+  const navigateToPage = (page: PageKey) => {
+    if (page === activePage && signedIn && !showLogin) {
+      return;
+    }
+    const isPortalTransition = activePage === "Landing" || page === "Landing";
+    if (isPortalTransition) {
+      runTransition(
+        page === "Landing" ? "HOTEL & RESIDENCE" : page.toUpperCase(),
+        () => {
+          setActivePage(page);
+        },
+      );
+      return;
+    }
+    setActivePage(page);
+  };
+
+  let viewContent: React.ReactNode;
+
   if (!authReady) {
-    return (
+    viewContent = (
       <main className="auth-loading" role="status">
         Checking staff session…
       </main>
     );
-  }
-
-  if (!signedIn) {
+  } else if (!signedIn) {
     if (!showLogin) {
-      return (
+      viewContent = (
         <LandingPage
           activeProperty={activeProperty}
           onNavigate={(page) => {
@@ -689,41 +731,34 @@ export default function HotelApp() {
             setShowLogin(true);
           }}
           onOpenLogin={() => setShowLogin(true)}
-          onSelectProperty={(property) => setActiveProperty(property)}
           onSignOut={() => setShowLogin(true)}
           signedIn={false}
         />
       );
+    } else {
+      viewContent = (
+        <LoginPage
+          initialError={dataError}
+          onBackToLanding={() =>
+            runTransition("CORTEVAS", () => setShowLogin(false))
+          }
+          onSignIn={handleSignIn}
+        />
+      );
     }
-
-    return (
-      <LoginPage
-        initialError={dataError}
-        onBackToLanding={() => setShowLogin(false)}
-        onSignIn={handleSignIn}
-      />
-    );
-  }
-
-  if (dataLoading) {
-    return (
+  } else if (dataLoading) {
+    viewContent = (
       <main className="auth-loading" role="status">
         Loading hotel data…
       </main>
     );
-  }
-
-  if (activePage === "Landing") {
-    return (
+  } else if (activePage === "Landing") {
+    viewContent = (
       <>
         <LandingPage
           activeProperty={activeProperty}
-          onNavigate={setActivePage}
+          onNavigate={navigateToPage}
           onOpenLogin={() => void handleSignOut()}
-          onSelectProperty={(property) => {
-            setActiveProperty(property);
-            showToast("Property switched", `Now viewing ${property.name}.`);
-          }}
           onSignOut={() => void handleSignOut()}
           signedIn={true}
         />
@@ -740,10 +775,8 @@ export default function HotelApp() {
         )}
       </>
     );
-  }
-
-  if (dataError) {
-    return (
+  } else if (dataError) {
+    viewContent = (
       <main className="auth-loading" role="alert">
         <section className="panel" style={{ maxWidth: 480, padding: 28 }}>
           <h1>Could not load hotel data</h1>
@@ -772,25 +805,20 @@ export default function HotelApp() {
         </section>
       </main>
     );
-  }
-
-  return (
-    <div className="app-shell">
-      <Sidebar
-        activePage={activePage}
-        activeProperty={activeProperty}
-        staffEmail={staffEmail}
-        onNavigate={(page) => {
-          setActivePage(page);
-          setNotifOpen(false);
-        }}
-        onSelectProperty={(prop) => {
-          setActiveProperty(prop);
-          showToast("Property switched", `Now viewing ${prop.name}.`);
-        }}
-        onSignOut={() => void handleSignOut()}
-        reservationCount={activeReservationsCount}
-      />
+  } else {
+    viewContent = (
+      <div
+        className={`app-shell ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}
+      >
+        <Sidebar
+          activePage={activePage}
+          collapsed={sidebarCollapsed}
+          staffEmail={staffEmail}
+          onNavigate={navigateToPage}
+          onSignOut={() => void handleSignOut()}
+          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+          reservationCount={activeReservationsCount}
+        />
 
       <main className="main-content">
         <div className="topbar">
@@ -830,7 +858,7 @@ export default function HotelApp() {
             {activePage !== "Book a Stay" && (
               <button
                 className="topbar-quick-book"
-                onClick={() => setActivePage("Book a Stay")}
+                onClick={() => navigateToPage("Book a Stay")}
                 type="button"
               >
                 <Icon name="compass" size={14} />
@@ -838,69 +866,12 @@ export default function HotelApp() {
               </button>
             )}
 
-            <div className="notification-wrapper">
-              <button
-                aria-expanded={notifOpen}
-                aria-label="Notifications"
-                className="icon-button"
-                onClick={() => setNotifOpen((open) => !open)}
-                type="button"
-              >
-                <Icon name="bell" size={18} />
-                {unreadNotifs > 0 && (
-                  <span className="notification-badge">{unreadNotifs}</span>
-                )}
-              </button>
-
-              {notifOpen && (
-                <div className="notifications-popover" role="region" aria-label="Notifications">
-                  <div className="notifications-header">
-                    <strong>Notifications</strong>
-                    <button
-                        className="text-button"
-                        onClick={() => {
-                          void apiRequest("/api/notifications", { method: "PATCH" })
-                            .then(() =>
-                              setNotifications((items) =>
-                                items.map((notification) => ({
-                                  ...notification,
-                                  unread: false,
-                                })),
-                              ),
-                            )
-                            .catch((error: unknown) =>
-                              showToast(
-                                "Could not update notifications",
-                                error instanceof Error
-                                  ? error.message
-                                  : "Please try again.",
-                              ),
-                            );
-                        }}
-                        type="button"
-                      >
-                        Mark all read
-                    </button>
-                  </div>
-                  <div className="notifications-list">
-                    {notifications.map((n) => (
-                      <div
-                        className={`notification-item ${n.unread ? "unread" : ""}`}
-                        key={n.id}
-                      >
-                        <span className="notification-dot" />
-                        <div>
-                          <p>
-                            <strong>{n.title}</strong> — {n.detail}
-                          </p>
-                          <small>{n.time}</small>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+            <NotificationsBell
+              notifications={notifications}
+              onClearRead={clearReadNotificationList}
+              onMarkAllRead={markAllNotifications}
+              onMarkOneRead={markOneNotificationRead}
+            />
 
             <span className="topbar-divider" />
             <span className="topbar-date">THU, DEC 03</span>
@@ -919,13 +890,13 @@ export default function HotelApp() {
             <Dashboard
               activities={activities}
               onCheckIn={checkIn}
-              onNavigate={setActivePage}
+              onNavigate={navigateToPage}
               onNewReservation={() => {
                 setPrefillRoom(null);
                 setPrefillGuest(null);
                 setShowNewReservation(true);
               }}
-              onOpenBooking={() => setActivePage("Book a Stay")}
+              onOpenBooking={() => navigateToPage("Book a Stay")}
               payments={payments}
               property={activeProperty}
               reservations={reservations}
@@ -1111,8 +1082,22 @@ export default function HotelApp() {
         </div>
       )}
     </div>
+    );
+  }
+
+  return (
+    <>
+      {viewContent}
+      {(!signedIn || activePage === "Landing") && <CursorLamp />}
+      <PageTransitionCurtain label={label} phase={phase} />
+    </>
   );
 }
+
+const loginSubtitles = [
+  "Sign in to your front-desk workspace.",
+  "Manage suites, guests & reservations.",
+];
 
 function LoginPage({
   initialError,
@@ -1124,42 +1109,103 @@ function LoginPage({
   onSignIn: (email: string, password: string) => Promise<void>;
 }) {
   const [showHelp, setShowHelp] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [typedText, setTypedText] = useState("");
+
+  useEffect(() => {
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    let timerId = 0;
+    if (reducedMotion) {
+      timerId = window.setTimeout(() => {
+        setTypedText(loginSubtitles[0]);
+      }, 0);
+      return () => window.clearTimeout(timerId);
+    }
+
+    let phraseIdx = 0;
+    let charIdx = 0;
+    let deleting = false;
+
+    const tick = () => {
+      const target = loginSubtitles[phraseIdx];
+      if (!deleting) {
+        charIdx += 1;
+        setTypedText(target.slice(0, charIdx));
+        if (charIdx >= target.length) {
+          deleting = true;
+          timerId = window.setTimeout(tick, 2800);
+          return;
+        }
+        timerId = window.setTimeout(tick, 42);
+      } else {
+        charIdx -= 1;
+        setTypedText(target.slice(0, charIdx));
+        if (charIdx <= 0) {
+          deleting = false;
+          phraseIdx = (phraseIdx + 1) % loginSubtitles.length;
+          timerId = window.setTimeout(tick, 340);
+          return;
+        }
+        timerId = window.setTimeout(tick, 24);
+      }
+    };
+
+    timerId = window.setTimeout(tick, 420);
+    return () => window.clearTimeout(timerId);
+  }, []);
 
   return (
     <main className="login-screen">
-      <section className="login-visual">
-        <a className="brand login-brand" href="#top" onClick={(e) => e.preventDefault()}>
-          <span className="brand-mark">C</span>
-          <span>
+      <div className="login-backdrop" aria-hidden="true">
+        <Image
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          src="/cortevas_login_lobby_800x1072.jpeg"
+        />
+      </div>
+      <div className="login-scrim" aria-hidden="true" />
+
+      <div className="login-center">
+        <button
+          aria-label="Back to landing page"
+          className="login-hero-brand"
+          onClick={onBackToLanding}
+          title="Back to Landing Page"
+          type="button"
+        >
+          <span
+            className="login-reveal"
+            style={{ "--stagger": 0 } as React.CSSProperties}
+          >
+            <Image
+              alt="Cortevas Hotel & Residence"
+              className="login-hero-brand-logo"
+              height={112}
+              priority
+              src="/logo-hotell.jpeg"
+              width={112}
+            />
+          </span>
+          <span
+            className="login-reveal"
+            style={{ "--stagger": 1 } as React.CSSProperties}
+          >
             <strong>CORTEVAS</strong>
             <small>HOTEL &amp; RESIDENCE</small>
           </span>
-        </a>
-        <div className="login-copy">
-          <p className="eyebrow">A PLACE TO BELONG</p>
-          <h1>
-            Hospitality,
-            <br />
-            with heart.
-          </h1>
-          <p>
-            Every memorable stay begins with a warm, unhurried welcome and
-            thoughtful attention to detail.
-          </p>
-        </div>
-        <div className="login-location">
-          <span>JAKARTA · UBUD · SEMINYAK</span>
-          <span>6° 12&apos; S · 106° 49&apos; E</span>
-        </div>
-      </section>
+        </button>
 
-      <section className="login-form-side">
         <form
-          className="login-form"
+          className="login-form login-reveal"
           onSubmit={(event) => {
             event.preventDefault();
             setLoginError(null);
@@ -1172,35 +1218,79 @@ function LoginPage({
               })
               .finally(() => setSubmitting(false));
           }}
+          style={{ "--stagger": 2 } as React.CSSProperties}
         >
-          <p className="eyebrow">WELCOME BACK</p>
-          <h2>Good to see you.</h2>
-          <p className="login-subtitle">
-            Sign in to your Cortevas booking &amp; front-desk workspace.
-          </p>
-          <label>
-            Email address
-            <input
-              autoComplete="username"
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="you@cortevas.com"
-              required
-              type="email"
-              value={email}
-            />
-          </label>
-          <label>
-            Password
-            <input
-              autoComplete="current-password"
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="Enter your password"
-              required
-              type="password"
-              value={password}
-            />
-          </label>
-          <div className="login-options">
+          <div
+            className="login-reveal"
+            style={{ "--stagger": 3 } as React.CSSProperties}
+          >
+            <h1>Welcome back</h1>
+            <p className="login-subtitle" aria-live="polite">
+              <span>{typedText}</span>
+              <span className="login-typing-caret" aria-hidden="true" />
+            </p>
+          </div>
+
+          <div
+            className="login-field login-reveal"
+            style={{ "--stagger": 4 } as React.CSSProperties}
+          >
+            <label className="sr-only" htmlFor="login-email">
+              Email address
+            </label>
+            <div className="login-input-wrap">
+              <span className="login-input-icon" aria-hidden="true">
+                <Icon name="mail" size={17} />
+              </span>
+              <input
+                autoComplete="username"
+                id="login-email"
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="Email address"
+                required
+                type="email"
+                value={email}
+              />
+            </div>
+          </div>
+
+          <div
+            className="login-field login-reveal"
+            style={{ "--stagger": 5 } as React.CSSProperties}
+          >
+            <label className="sr-only" htmlFor="login-password">
+              Password
+            </label>
+            <div className="login-input-wrap">
+              <span className="login-input-icon" aria-hidden="true">
+                <Icon name="lock" size={17} />
+              </span>
+              <input
+                autoComplete="current-password"
+                className="login-input-password"
+                id="login-password"
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Password"
+                required
+                type={showPassword ? "text" : "password"}
+                value={password}
+              />
+              <button
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="login-password-toggle"
+                onClick={() => setShowPassword((prev) => !prev)}
+                type="button"
+              >
+                <Icon name={showPassword ? "eyeOff" : "eye"} size={16} />
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="login-options login-reveal"
+            style={{ "--stagger": 6 } as React.CSSProperties}
+          >
             <button
               className="login-help-btn"
               onClick={() => setShowHelp((prev) => !prev)}
@@ -1209,40 +1299,49 @@ function LoginPage({
               Forgot password?
             </button>
           </div>
+
           {showHelp && (
             <div className="login-help-banner">
               Contact your system administrator to reset your staff password.
             </div>
           )}
+
           {(loginError ?? initialError) && (
             <p className="login-error" role="alert">
               {loginError ?? initialError}
             </p>
           )}
-          <button
-            className="button button-primary login-submit"
-            disabled={submitting}
-            type="submit"
+
+          <div
+            className="login-reveal"
+            style={{ "--stagger": 7 } as React.CSSProperties}
           >
-            {submitting ? "Signing in…" : "Sign in"} <Icon name="arrow" size={16} />
-          </button>
-          <p className="login-note">
-            Staff access is managed through your local server configuration.
+            <button
+              className="button button-primary login-submit"
+              disabled={submitting}
+              type="submit"
+            >
+              {submitting ? "Signing in…" : "Sign in"}
+              <Icon name="arrow" size={16} />
+            </button>
+          </div>
+
+          <p
+            className="login-note login-reveal"
+            style={{ "--stagger": 8 } as React.CSSProperties}
+          >
+            Staff access is managed by your administrator.
           </p>
-          <button
-            className="text-button"
-            onClick={onBackToLanding}
-            style={{ margin: "14px auto 0", display: "flex" }}
-            type="button"
-          >
-            ← Back to Landing Page
-          </button>
         </form>
-        <p className="login-legal">
-          <span>© 2026 Cortevas Hotel &amp; Residence</span>
-          <span>Privacy · Terms</span>
-        </p>
-      </section>
+      </div>
+
+      <p
+        className="login-legal login-reveal"
+        style={{ "--stagger": 9 } as React.CSSProperties}
+      >
+        <span>© 2026 Cortevas Hotel &amp; Residence</span>
+        <span>Privacy · Terms</span>
+      </p>
     </main>
   );
 }
