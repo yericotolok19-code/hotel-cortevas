@@ -39,6 +39,10 @@ const paths: Record<string, string> = {
   edit: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z",
   trash: "M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14M10 11v6m4-6v6",
   tag: "M20.59 13.41 11 3H4v7l9.59 9.59a2 2 0 0 0 2.82 0l4.18-4.18a2 2 0 0 0 0-2.82ZM7 7h.01",
+  area: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
+  moon: "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z",
+  instagram:
+    "M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5ZM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM17.5 6.5h.01",
 };
 
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {

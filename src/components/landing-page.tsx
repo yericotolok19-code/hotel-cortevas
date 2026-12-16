@@ -15,11 +15,19 @@ type StoryChapter = {
   index: string;
   eyebrow: string;
   title: string;
+  titleLead: string;
+  titleAccent: string;
   description: string;
-  highlight: string;
+  perk1: string;
+  perk1Icon: string;
+  perk2: string;
+  perk2Icon: string;
   rate: string;
   image: string;
   imageAlt: string;
+  roomTitle: string;
+  roomSubtitle: string;
+  rating: number;
   roomNumber?: string;
 };
 
@@ -27,48 +35,80 @@ const storyChapters: StoryChapter[] = [
   {
     index: "01",
     eyebrow: "THE ARRIVAL RITUAL",
-    title: "Carved teak, warm brass, and unhurried silence.",
+    title: "Timeless calm, crafted in teak.",
+    titleLead: "Timeless calm,",
+    titleAccent: "crafted in teak.",
     description:
       "Step past Jakarta's skyline bustle into a vaulted sanctuary framed by hand-finished Nusantara timber, soft batik geometry, and chilled herbal jamu poured on arrival.",
-    highlight: "Private Lobby Check-in · 24/7 Butler Concierge",
+    perk1: "Private Lobby",
+    perk1Icon: "key",
+    perk2: "24/7 Butler Concierge",
+    perk2Icon: "clock",
     rate: "Welcome Ritual",
     image: "/cortevas_login_lobby_800x1072.jpeg",
     imageAlt: "Cortevas Hotel heritage lobby interior",
+    roomTitle: "HERITAGE ATRIUM",
+    roomSubtitle: "Arrival Sanctuary",
+    rating: 5.0,
   },
   {
     index: "02",
     eyebrow: "GARDEN WING",
-    title: "Deluxe & Grand Sanctuaries bathed in morning light.",
+    title: "Morning light, quiet sanctuary.",
+    titleLead: "Morning light,",
+    titleAccent: "quiet sanctuary.",
     description:
       "Thoughtfully proportioned chambers with woven Indonesian textiles, courtyard garden vistas, rain showers, and custom-roasted artisan coffee each sunrise.",
-    highlight: "King or Twin · Courtyard Garden & Pool View",
-    rate: "From IDR 3.2M / night",
+    perk1: "King or Twin",
+    perk1Icon: "bed",
+    perk2: "Garden & Pool View",
+    perk2Icon: "leaf",
+    rate: "IDR 3.2M / night",
     image: "/cortevas_room_deluxe_960x540.jpeg",
     imageAlt: "Cortevas Deluxe Room interior",
+    roomTitle: "DELUXE SANCTUARY",
+    roomSubtitle: "Garden Wing · Suite 301",
+    rating: 4.9,
     roomNumber: "301",
   },
   {
     index: "03",
     eyebrow: "SKYLINE LOUNGE",
-    title: "Junior & Executive Suites crafted for lingering evenings.",
+    title: "Twilight views, above Sudirman.",
+    titleLead: "Twilight views,",
+    titleAccent: "above Sudirman.",
     description:
       "Corner glass walls frame twilight over Sudirman while marble soaking tubs, private lounge parlors, and evening canapés turn every stay into a restorative ritual.",
-    highlight: "Executive Lounge Access · Deep Soaking Tub",
-    rate: "From IDR 5.5M / night",
+    perk1: "Executive Lounge",
+    perk1Icon: "sparkles",
+    perk2: "Deep Soaking Tub",
+    perk2Icon: "coffee",
+    rate: "IDR 5.5M / night",
     image: "/cortevas_room_executive_suite_960x540.jpeg",
     imageAlt: "Cortevas Executive Suite interior",
+    roomTitle: "EXECUTIVE SUITE",
+    roomSubtitle: "Corner Skyline · Suite 402",
+    rating: 4.95,
     roomNumber: "402",
   },
   {
     index: "04",
     eyebrow: "THE PENTHOUSE",
-    title: "Presidential Residence above the canopy.",
+    title: "Private residence, above the canopy.",
+    titleLead: "Private residence,",
+    titleAccent: "above the canopy.",
     description:
       "Two private king suites, a sunlit terrace dining salon, dedicated chauffeur transfers, and round-the-clock butler service tailored to your rhythm.",
-    highlight: "Private Terrace · Chauffeur & Spa Credit",
+    perk1: "Private Terrace",
+    perk1Icon: "mapPin",
+    perk2: "Chauffeur & Spa Credit",
+    perk2Icon: "sparkles",
     rate: "IDR 14.0M / night",
     image: "/cortevas_room_presidential_suite_960x540.jpeg",
     imageAlt: "Cortevas Presidential Suite interior",
+    roomTitle: "PRESIDENTIAL SUITE",
+    roomSubtitle: "Penthouse Horizon · Suite 801",
+    rating: 5.0,
     roomNumber: "801",
   },
 ];
@@ -88,18 +128,43 @@ export function LandingPage({
 }) {
   const [activeChapter, setActiveChapter] = useState(0);
   const [scrolledHeader, setScrolledHeader] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
   const [previewSuite, setPreviewSuite] = useState<RoomItem | null>(null);
 
+  const scrollProgressRef = useRef<HTMLDivElement>(null);
   const parallaxWrapperRef = useRef<HTMLDivElement>(null);
   const colUpRef = useRef<HTMLDivElement>(null);
   const colDownRef = useRef<HTMLDivElement>(null);
   const colUpFastRef = useRef<HTMLDivElement>(null);
   const heroFloatRef = useRef<HTMLDivElement>(null);
-  const chapterRefs = useRef<(HTMLElement | null)[]>([]);
+  const scrollySectionRef = useRef<HTMLElement>(null);
+  const scrollyIntroRef = useRef<HTMLDivElement>(null);
+  const scrollyWheelColRef = useRef<HTMLDivElement>(null);
+  const scrollyControlsRef = useRef<HTMLDivElement>(null);
+  const wheelStageRef = useRef<HTMLDivElement>(null);
+  const wheelOrbitRef = useRef<HTMLDivElement>(null);
+  const wheelApexRef = useRef<HTMLDivElement>(null);
+  const wheelCardRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const textLayerRefs = useRef<(HTMLElement | null)[]>([]);
+  const activeChapterRef = useRef(0);
 
   useEffect(() => {
+    let lastScrollY = Math.max(0, window.scrollY);
     const onScrollHeader = () => {
-      setScrolledHeader(window.scrollY > 48);
+      const currentY = Math.max(0, window.scrollY);
+      setScrolledHeader(currentY > 48);
+
+      const delta = currentY - lastScrollY;
+      if (currentY <= 96) {
+        setHeaderHidden(false);
+        lastScrollY = currentY;
+      } else if (delta > 6) {
+        setHeaderHidden(true);
+        lastScrollY = currentY;
+      } else if (delta < -6) {
+        setHeaderHidden(false);
+        lastScrollY = currentY;
+      }
     };
     onScrollHeader();
     window.addEventListener("scroll", onScrollHeader, { passive: true });
@@ -114,7 +179,29 @@ export function LandingPage({
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     let rafId = 0;
+    let progressRafId = 0;
     let activeParallax = false;
+
+    const updateScrollProgress = () => {
+      progressRafId = 0;
+      const bar = scrollProgressRef.current;
+      if (!bar) return;
+      const maxScroll =
+        document.documentElement.scrollHeight - window.innerHeight;
+      const ratio =
+        maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+      bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    };
+
+    const scheduleProgress = () => {
+      if (!progressRafId) {
+        progressRafId = requestAnimationFrame(updateScrollProgress);
+      }
+    };
+
+    updateScrollProgress();
+    window.addEventListener("scroll", scheduleProgress, { passive: true });
+    window.addEventListener("resize", scheduleProgress, { passive: true });
 
     const updateParallax = () => {
       rafId = 0;
@@ -167,45 +254,252 @@ export function LandingPage({
 
     return () => {
       window.removeEventListener("scroll", onScrollHeader);
+      window.removeEventListener("scroll", scheduleProgress);
+      window.removeEventListener("resize", scheduleProgress);
       window.removeEventListener("scroll", scheduleParallax);
       observer?.disconnect();
       if (rafId) cancelAnimationFrame(rafId);
+      if (progressRafId) cancelAnimationFrame(progressRafId);
     };
   }, []);
 
   useEffect(() => {
-    const nodes = chapterRefs.current.filter(Boolean) as HTMLElement[];
-    if (nodes.length === 0) return;
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const totalChapters = storyChapters.length;
+    const maxIndex = totalChapters - 1;
+    const STEP_DEG = 48;
+    const STEP_RAD = (STEP_DEG * Math.PI) / 180;
+    const START_DWELL = 0.08;
+    const END_DWELL = 0.06;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const idx = Number(entry.target.getAttribute("data-chapter-index"));
-            if (!Number.isNaN(idx)) {
-              setActiveChapter(idx);
-            }
+    const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+    const smoothstep = (t: number) => t * t * (3 - 2 * t);
+
+    const computeScrollState = () => {
+      const section = scrollySectionRef.current;
+      if (!section) {
+        return { progress: activeChapterRef.current, introT: 1 };
+      }
+      const rect = section.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      const scrollable = Math.max(1, rect.height - vh);
+      const rawRatio = clamp01(-rect.top / scrollable);
+
+      const enterStart = vh * 0.42;
+      const enterEnd = -scrollable * START_DWELL;
+      const introT = clamp01(
+        (enterStart - rect.top) / Math.max(1, enterStart - enterEnd),
+      );
+      const activeSpan = Math.max(0.01, 1 - START_DWELL - END_DWELL);
+      const mapped = clamp01((rawRatio - START_DWELL) / activeSpan);
+      return {
+        progress: mapped * maxIndex,
+        introT,
+      };
+    };
+
+    const applyWheelVisuals = (progress: number, introT: number) => {
+      const stage = wheelStageRef.current;
+      const stageW = stage?.clientWidth || 840;
+      const stageH = stage?.clientHeight || 820;
+      const isCompact = stageW < 460;
+      const radius = isCompact
+        ? Math.min(Math.max(200, stageH * 0.54), stageW * 0.72)
+        : Math.max(380, stageH * 0.52);
+      const hubX = stageW * (isCompact ? 0.44 : 0.42) + radius;
+      const hubY = stageH * 0.5;
+      const desiredCenterW = isCompact
+        ? Math.min(stageW * 0.88, stageH * 0.72)
+        : Math.min(stageW * 0.84, stageH * 0.5 * 1.6);
+
+      const introReveal = reducedMotion
+        ? 1
+        : smoothstep(clamp01((introT - 0.35) / 0.62));
+
+      if (scrollyIntroRef.current) {
+        if (reducedMotion || introT >= 0.96) {
+          scrollyIntroRef.current.style.opacity = "0";
+          scrollyIntroRef.current.style.visibility = "hidden";
+        } else {
+          const moveRight = smoothstep(clamp01(introT / 0.55));
+          const expand = smoothstep(clamp01((introT - 0.22) / 0.66));
+          const fadeOut = smoothstep(clamp01((introT - 0.52) / 0.42));
+          const stageRect = stage?.getBoundingClientRect();
+          const vw = window.innerWidth || 1280;
+          const targetCenterX = stageRect
+            ? stageRect.left + Math.min(hubX, stageW * 0.82)
+            : vw * 0.76;
+          const deltaX = Math.max(0, targetCenterX - vw * 0.5);
+          const logoWidth = scrollyIntroRef.current.offsetWidth || 260;
+          const targetScale = Math.max(2.2, (radius * 2) / logoWidth);
+          const currentScale = 1 + (targetScale - 1) * expand;
+          const spinDeg = 28 * expand;
+
+          scrollyIntroRef.current.style.visibility = "visible";
+          scrollyIntroRef.current.style.opacity = (1 - fadeOut).toFixed(3);
+          scrollyIntroRef.current.style.transform = `translate3d(-50%, -50%, 0) translate3d(${(deltaX * moveRight).toFixed(1)}px, 0, 0) scale(${currentScale.toFixed(3)}) rotate(${spinDeg.toFixed(2)}deg)`;
+        }
+      }
+
+      if (scrollyWheelColRef.current) {
+        const wheelScale = 0.9 + 0.1 * introReveal;
+        scrollyWheelColRef.current.style.opacity = introReveal.toFixed(3);
+        scrollyWheelColRef.current.style.transform = `scale(${wheelScale.toFixed(3)})`;
+        scrollyWheelColRef.current.style.pointerEvents =
+          introReveal > 0.4 ? "auto" : "none";
+      }
+
+      if (scrollyControlsRef.current) {
+        scrollyControlsRef.current.style.opacity = introReveal.toFixed(3);
+        scrollyControlsRef.current.style.transform = `translate3d(${(-36 * (1 - introReveal)).toFixed(1)}px, 0, 0)`;
+        scrollyControlsRef.current.style.pointerEvents =
+          introReveal > 0.4 ? "auto" : "none";
+      }
+
+      const animatedProgress = progress + (1 - introReveal) * 0.28;
+
+      if (wheelOrbitRef.current) {
+        const diameter = radius * 2;
+        wheelOrbitRef.current.style.width = `${diameter.toFixed(1)}px`;
+        wheelOrbitRef.current.style.height = `${diameter.toFixed(1)}px`;
+        wheelOrbitRef.current.style.left = `${(hubX - radius).toFixed(1)}px`;
+        wheelOrbitRef.current.style.top = `${(hubY - radius).toFixed(1)}px`;
+        wheelOrbitRef.current.style.transform = `rotate(${(-animatedProgress * STEP_DEG).toFixed(2)}deg)`;
+      }
+
+      if (wheelApexRef.current) {
+        wheelApexRef.current.style.left = `${(hubX - radius).toFixed(1)}px`;
+        wheelApexRef.current.style.top = `${hubY.toFixed(1)}px`;
+      }
+
+      for (let i = 0; i < totalChapters; i += 1) {
+        const card = wheelCardRefs.current[i];
+        if (card) {
+          const offset = i - animatedProgress;
+          const theta = offset * STEP_RAD;
+          const absOffset = Math.abs(offset);
+
+          const focusEase = Math.max(0, 1 - Math.min(1, absOffset));
+          const popCurve = Math.pow(focusEase, 2.35);
+          const cx =
+            hubX - radius * Math.cos(theta) + stageW * (isCompact ? 0.04 : 0.08) * popCurve;
+          const cy = hubY + radius * Math.sin(theta);
+
+          const baseCardW = card.offsetWidth || 560;
+          const centerScale = desiredCenterW / baseCardW;
+          const edgeScale = centerScale * 0.4;
+          const scale = edgeScale + (centerScale - edgeScale) * popCurve;
+          const visibleRatio = Math.max(
+            0,
+            1 - Math.max(0, absOffset - 1.18) / 0.52,
+          );
+          const opacity =
+            (absOffset <= 1.18
+              ? 0.76 + 0.24 * focusEase
+              : 0.76 * visibleRatio) * introReveal;
+          const brightness = 0.68 + 0.36 * popCurve;
+          const leaveFade = smoothstep(clamp01((absOffset - 0.16) / 0.48));
+
+          card.style.transform = `translate3d(${cx.toFixed(1)}px, ${cy.toFixed(1)}px, 0) translate3d(-50%, -50%, 0) scale(${scale.toFixed(3)})`;
+          card.style.opacity = opacity.toFixed(3);
+          card.style.setProperty("--card-brightness", brightness.toFixed(3));
+          card.style.setProperty("--leave-fade", leaveFade.toFixed(3));
+          card.style.zIndex = String(Math.round(50 - absOffset * 28));
+          card.style.pointerEvents =
+            introReveal > 0.4 && visibleRatio > 0.15 ? "auto" : "none";
+          card.setAttribute("data-centered", absOffset < 0.34 ? "true" : "false");
+        }
+
+        const textEl = textLayerRefs.current[i];
+        if (textEl) {
+          const dist = Math.abs(progress - i);
+          if (dist >= 0.5 || introReveal <= 0.02) {
+            textEl.style.opacity = "0";
+            textEl.style.transform = "translate3d(-72px, 0, 0)";
+            textEl.style.pointerEvents = "none";
+          } else {
+            const t = dist / 0.5;
+            const eased = smoothstep(t);
+            const combinedOpacity = (1 - eased) * introReveal;
+            const combinedX = -72 * Math.max(eased, 1 - introReveal);
+            textEl.style.opacity = combinedOpacity.toFixed(3);
+            textEl.style.transform = `translate3d(${combinedX.toFixed(1)}px, 0, 0)`;
+            textEl.style.pointerEvents =
+              introReveal > 0.55 && dist < 0.34 ? "auto" : "none";
           }
         }
-      },
-      {
-        rootMargin: "-35% 0px -40% 0px",
-        threshold: 0.1,
-      },
-    );
+      }
+    };
 
-    nodes.forEach((node) => observer.observe(node));
-    return () => observer.disconnect();
+    if (reducedMotion) {
+      applyWheelVisuals(activeChapterRef.current, 1);
+      return;
+    }
+
+    const initialState = computeScrollState();
+    applyWheelVisuals(initialState.progress, initialState.introT);
+
+    let wheelRaf = 0;
+    const onWheelUpdate = () => {
+      wheelRaf = 0;
+      const { progress, introT } = computeScrollState();
+      applyWheelVisuals(progress, introT);
+      const nearest = Math.min(maxIndex, Math.max(0, Math.round(progress)));
+      if (nearest !== activeChapterRef.current) {
+        activeChapterRef.current = nearest;
+        setActiveChapter(nearest);
+      }
+    };
+
+    const scheduleWheelUpdate = () => {
+      if (!wheelRaf) {
+        wheelRaf = requestAnimationFrame(onWheelUpdate);
+      }
+    };
+
+    scheduleWheelUpdate();
+    window.addEventListener("scroll", scheduleWheelUpdate, { passive: true });
+    window.addEventListener("resize", scheduleWheelUpdate, { passive: true });
+
+    return () => {
+      window.removeEventListener("scroll", scheduleWheelUpdate);
+      window.removeEventListener("resize", scheduleWheelUpdate);
+      if (wheelRaf) cancelAnimationFrame(wheelRaf);
+    };
   }, []);
 
   const scrollToSection = (id: string) => {
+    if (id === "scrollytelling-showcase") {
+      scrollToChapter(0);
+      return;
+    }
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   };
 
   const scrollToChapter = (index: number) => {
-    chapterRefs.current[index]?.scrollIntoView({
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const section = scrollySectionRef.current;
+    if (!section || reducedMotion) {
+      activeChapterRef.current = index;
+      setActiveChapter(index);
+      return;
+    }
+
+    const START_DWELL = 0.08;
+    const END_DWELL = 0.06;
+    const activeSpan = 1 - START_DWELL - END_DWELL;
+    const targetProgress = index / (storyChapters.length - 1);
+    const ratio = START_DWELL + targetProgress * activeSpan;
+    const rect = section.getBoundingClientRect();
+    const sectionTop = rect.top + window.scrollY;
+    const scrollable = Math.max(0, rect.height - window.innerHeight);
+    window.scrollTo({
+      top: sectionTop + ratio * scrollable,
       behavior: "smooth",
-      block: "center",
     });
   };
 
@@ -242,8 +536,15 @@ export function LandingPage({
 
   return (
     <div className="landing-page" id="landing-top">
+      <div
+        aria-hidden="true"
+        className="landing-scroll-progress"
+        ref={scrollProgressRef}
+      />
       <header
-        className={`landing-header ${scrolledHeader ? "is-scrolled" : ""}`}
+        className={`landing-header ${scrolledHeader ? "is-scrolled" : ""} ${
+          headerHidden ? "is-hidden" : ""
+        }`}
       >
         <div className="landing-header-inner">
           <a
@@ -601,118 +902,186 @@ export function LandingPage({
         </div>
       </section>
 
-      {/* 3. Sticky Scrollytelling */}
-      <section className="scrolly-section" id="scrollytelling-showcase">
-        <div className="section-container">
-          <div className="scrolly-layout">
-            <div className="scrolly-chapters">
-              <div className="scrolly-header">
-                <p className="eyebrow">SCROLL STORY · CHAPTER BY CHAPTER</p>
-                <h2>
-                  From first welcome to <em>penthouse horizon.</em>
-                </h2>
+      {/* 3. Half-Circle Wheel Scrollytelling */}
+      <section
+        className="scrolly-section"
+        id="scrollytelling-showcase"
+        ref={scrollySectionRef}
+      >
+        <div className="scrolly-sticky-viewport">
+          <div aria-hidden="true" className="scrolly-batik-layer" />
+          <div
+            aria-hidden="true"
+            className="scrolly-intro-logo"
+            ref={scrollyIntroRef}
+          >
+            <Image
+              alt=""
+              className="scrolly-intro-logo-img"
+              height={360}
+              src="/logo-hotell.jpeg"
+              width={360}
+            />
+          </div>
+
+          <div className="section-container scrolly-layout">
+            <div className="scrolly-editorial-col">
+              <div className="scrolly-text-stage">
+                {storyChapters.map((chapter, idx) => (
+                  <article
+                    aria-hidden={activeChapter !== idx}
+                    className={`scrolly-text-item ${
+                      activeChapter === idx ? "is-active" : ""
+                    }`}
+                    key={chapter.index}
+                    ref={(el) => {
+                      textLayerRefs.current[idx] = el;
+                    }}
+                  >
+                    <span className="scrolly-chapter-eyebrow">
+                      {chapter.eyebrow}
+                    </span>
+                    <h2>
+                      {chapter.titleLead}{" "}
+                      <span className="scrolly-title-accent">
+                        {chapter.titleAccent}
+                      </span>
+                    </h2>
+                    <p className="scrolly-chapter-desc">
+                      {chapter.description}
+                    </p>
+                    <div className="scrolly-chapter-meta">
+                      <span className="scrolly-perk-item">
+                        <Icon name={chapter.perk1Icon} size={26} />
+                        <span>{chapter.perk1}</span>
+                      </span>
+                      <span aria-hidden="true" className="scrolly-meta-divider" />
+                      <span className="scrolly-perk-item">
+                        <Icon name={chapter.perk2Icon} size={26} />
+                        <span>{chapter.perk2}</span>
+                      </span>
+                      <span aria-hidden="true" className="scrolly-meta-divider" />
+                      <strong className="scrolly-rate-value">
+                        {chapter.rate}
+                      </strong>
+                    </div>
+                    <div className="scrolly-chapter-actions">
+                      <button
+                        className="scrolly-cta-pill"
+                        onClick={() => {
+                          if (chapter.roomNumber) {
+                            openRoomPreview(chapter.roomNumber);
+                          } else {
+                            goToBooking();
+                          }
+                        }}
+                        type="button"
+                      >
+                        {chapter.roomNumber ? "Preview Suite" : "Reserve Suite"}
+                        <Icon name="arrow" size={16} />
+                      </button>
+                    </div>
+                  </article>
+                ))}
               </div>
 
-              {storyChapters.map((chapter, idx) => (
-                <article
-                  className={`scrolly-chapter ${
-                    activeChapter === idx ? "is-active" : ""
-                  }`}
-                  data-chapter-index={idx}
-                  key={chapter.index}
-                  onClick={() => scrollToChapter(idx)}
-                  onKeyDown={(event) =>
-                    handleCardKeyDown(event, () => scrollToChapter(idx))
-                  }
-                  ref={(el) => {
-                    chapterRefs.current[idx] = el;
-                  }}
-                  role="button"
-                  tabIndex={0}
+              <div className="scrolly-controls" ref={scrollyControlsRef}>
+                <div
+                  aria-label="Story chapters"
+                  className="scrolly-chapter-dots"
+                  role="tablist"
                 >
-                  <span className="chapter-num">{chapter.index}</span>
-                  <div>
-                    <p className="eyebrow">{chapter.eyebrow}</p>
-                    <h3>{chapter.title}</h3>
-                    <p>{chapter.description}</p>
-                    <div className="chapter-footer">
-                      <span>{chapter.highlight}</span>
-                      <strong>{chapter.rate}</strong>
-                    </div>
-                  </div>
-                </article>
-              ))}
+                  {storyChapters.map((ch, idx) => (
+                    <button
+                      aria-label={`Jump to ${ch.eyebrow}`}
+                      aria-selected={activeChapter === idx}
+                      className={activeChapter === idx ? "is-active" : ""}
+                      key={ch.index}
+                      onClick={() => scrollToChapter(idx)}
+                      role="tab"
+                      type="button"
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <div className="scrolly-sticky-col">
-              <div className="scrolly-frame">
-                <div className="scrolly-image-stack">
-                  {storyChapters.map((chapter, idx) => {
-                    const stateClass =
-                      idx === activeChapter
-                        ? "is-current"
-                        : idx < activeChapter
-                          ? "is-past"
-                          : "is-upcoming";
-                    return (
-                      <div
-                        className={`scrolly-slide ${stateClass}`}
-                        key={chapter.index}
-                      >
-                        <Image
-                          alt={chapter.imageAlt}
-                          fill
-                          sizes="(max-width: 900px) 100vw, 560px"
-                          src={chapter.image}
-                        />
-                      </div>
-                    );
-                  })}
-                </div>
+            <div className="scrolly-wheel-col" ref={scrollyWheelColRef}>
+              <div className="scrolly-wheel-stage" ref={wheelStageRef}>
+                <div
+                  aria-hidden="true"
+                  className="scrolly-wheel-orbit"
+                  ref={wheelOrbitRef}
+                />
+                <div
+                  aria-hidden="true"
+                  className="scrolly-wheel-apex"
+                  ref={wheelApexRef}
+                />
+                <div aria-hidden="true" className="scrolly-right-fade" />
 
-                <div className="scrolly-frame-overlay">
-                  <div
-                    className="scrolly-progress-dots"
-                    role="tablist"
-                    aria-label="Story chapters"
+                {storyChapters.map((chapter, idx) => (
+                  <button
+                    aria-label={`${chapter.eyebrow}: ${chapter.title}`}
+                    className={`scrolly-wheel-card ${
+                      activeChapter === idx ? "is-active" : ""
+                    }`}
+                    data-centered={activeChapter === idx ? "true" : "false"}
+                    key={chapter.index}
+                    onClick={() => {
+                      if (activeChapter === idx && chapter.roomNumber) {
+                        openRoomPreview(chapter.roomNumber);
+                      } else {
+                        scrollToChapter(idx);
+                      }
+                    }}
+                    ref={(el) => {
+                      wheelCardRefs.current[idx] = el;
+                    }}
+                    type="button"
                   >
-                    {storyChapters.map((ch, idx) => (
-                      <button
-                        aria-label={`Jump to chapter ${ch.index}: ${ch.eyebrow}`}
-                        aria-selected={activeChapter === idx}
-                        className={activeChapter === idx ? "active" : ""}
-                        key={ch.index}
-                        onClick={() => scrollToChapter(idx)}
-                        role="tab"
-                        type="button"
+                    <span
+                      aria-hidden="true"
+                      className="scrolly-wheel-card-glass-shadow"
+                    />
+                    <span className="scrolly-wheel-card-media">
+                      <Image
+                        alt={chapter.imageAlt}
+                        fill
+                        sizes="(max-width: 960px) 80vw, 52vw"
+                        src={chapter.image}
                       />
-                    ))}
-                  </div>
-                  <div className="scrolly-caption">
-                    <span>
-                      {storyChapters[activeChapter].index} / 04 ·{" "}
-                      {storyChapters[activeChapter].eyebrow}
+                      <span className="scrolly-wheel-card-scrim" />
+                      <span
+                        aria-hidden="true"
+                        className="scrolly-wheel-card-fade"
+                      />
+                      <span
+                        aria-label={`Rated ${chapter.rating} out of 5`}
+                        className="scrolly-star-crown"
+                      >
+                        <span aria-hidden="true" className="scrolly-star-arc">
+                          <span className="scrolly-star s1">★</span>
+                          <span className="scrolly-star s2">★</span>
+                          <span className="scrolly-star s3">★</span>
+                          <span className="scrolly-star s4">★</span>
+                          <span className="scrolly-star s5">★</span>
+                        </span>
+                        <span className="scrolly-star-number">
+                          {chapter.rating.toFixed(1)}
+                        </span>
+                      </span>
+                      <span className="scrolly-wheel-card-hud">
+                        <span className="scrolly-cinema-sub">
+                          {chapter.roomSubtitle}
+                        </span>
+                        <strong className="scrolly-cinema-title">
+                          {chapter.roomTitle}
+                        </strong>
+                      </span>
                     </span>
-                    <button
-                      className="button button-gold"
-                      onClick={() => {
-                        const roomNum =
-                          storyChapters[activeChapter].roomNumber;
-                        if (roomNum) {
-                          openRoomPreview(roomNum);
-                        } else {
-                          goToBooking();
-                        }
-                      }}
-                      type="button"
-                    >
-                      {storyChapters[activeChapter].roomNumber
-                        ? "Preview Suite"
-                        : "Reserve Suite"}
-                      <Icon name="arrow" size={14} />
-                    </button>
-                  </div>
-                </div>
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -770,85 +1139,197 @@ export function LandingPage({
       </section>
 
       <footer className="landing-footer">
-        <div className="section-container landing-footer-inner">
-          <span>
-            © 2026 Cortevas Hotel &amp; Residence · Jakarta · Sudirman CBD
-          </span>
-          <span>Thoughtful Indonesian Architecture &amp; Hospitality</span>
+        <div className="section-container landing-footer-shell">
+          <div className="landing-footer-grid">
+            <div className="landing-footer-brand">
+              <div className="landing-footer-logo">
+                <Image
+                  alt="Logo Cortevas Hotel & Residence"
+                  className="brand-mark-image"
+                  height={42}
+                  src="/logo-hotell.jpeg"
+                  width={42}
+                />
+                <div>
+                  <strong>CORTEVAS</strong>
+                  <small>HOTEL &amp; RESIDENCE</small>
+                </div>
+              </div>
+              <p className="landing-footer-blurb">
+                Thoughtful Indonesian architecture, serene private suites, and
+                unhurried 24/7 hospitality in the heart of Jakarta&apos;s
+                Sudirman CBD.
+              </p>
+              <span className="landing-footer-location">
+                <Icon name="mapPin" size={14} />
+                Jl. Jend. Sudirman Kav. 52 · Jakarta
+              </span>
+            </div>
+
+            <div className="landing-footer-col">
+              <h4>Explore</h4>
+              <ul className="landing-footer-links">
+                <li>
+                  <button
+                    onClick={() => scrollToSection("landing-top")}
+                    type="button"
+                  >
+                    Overview
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() => scrollToSection("parallax-showcase")}
+                    type="button"
+                  >
+                    Spatial Gallery
+                  </button>
+                </li>
+                <li>
+                  <button
+                    onClick={() => scrollToSection("scrollytelling-showcase")}
+                    type="button"
+                  >
+                    Chapter Stories
+                  </button>
+                </li>
+                <li>
+                  <button onClick={goToBooking} type="button">
+                    Booking Portal
+                  </button>
+                </li>
+                <li>
+                  <button onClick={goToOperations} type="button">
+                    {signedIn ? "Staff Dashboard" : "Staff Sign In"}
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div className="landing-footer-col">
+              <h4>Signature Suites</h4>
+              <ul className="landing-footer-links">
+                <li>
+                  <button onClick={() => openRoomPreview("301")} type="button">
+                    Deluxe Sanctuary · 301
+                  </button>
+                </li>
+                <li>
+                  <button onClick={() => openRoomPreview("402")} type="button">
+                    Executive Suite · 402
+                  </button>
+                </li>
+                <li>
+                  <button onClick={() => openRoomPreview("605")} type="button">
+                    Junior Suite · 605
+                  </button>
+                </li>
+                <li>
+                  <button onClick={() => openRoomPreview("801")} type="button">
+                    Presidential Suite · 801
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div className="landing-footer-col">
+              <h4>Developed By</h4>
+              <p className="landing-footer-dev-note">
+                Crafted with care. Connect with the developers on Instagram:
+              </p>
+              <div className="landing-footer-devs">
+                <a
+                  className="landing-footer-dev-link"
+                  href="https://www.instagram.com/19yrco_/"
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  <Icon name="instagram" size={16} />
+                  <span>@19yrco_</span>
+                  <Icon name="arrow" size={13} />
+                </a>
+                <a
+                  className="landing-footer-dev-link"
+                  href="https://www.instagram.com/_ikyyyfr/"
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  <Icon name="instagram" size={16} />
+                  <span>@_ikyyyfr</span>
+                  <Icon name="arrow" size={13} />
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div className="landing-footer-inner">
+            <span>
+              © 2026 Cortevas Hotel &amp; Residence · Jakarta · Sudirman CBD
+            </span>
+            <span>Thoughtful Indonesian Architecture &amp; Hospitality</span>
+          </div>
         </div>
       </footer>
 
       <DialogModal
+        dialogClassName="hotel-dialog-suite"
         labelledBy="landing-suite-preview-title"
         onClose={() => setPreviewSuite(null)}
         open={Boolean(previewSuite)}
         wide
       >
         {previewSuite && (
-          <>
-            <div className="dialog-heading">
-              <div>
-                <p className="eyebrow">
-                  SUITE {previewSuite.number} ·{" "}
-                  {previewSuite.floor.toUpperCase()}
-                </p>
-                <h1 id="landing-suite-preview-title">{previewSuite.name}</h1>
-                <p>
-                  {previewSuite.size} · {previewSuite.bed} · {previewSuite.view}{" "}
-                  · {previewSuite.rate}/night
-                </p>
-              </div>
-              <button
-                aria-label="Close suite preview"
-                className="icon-button"
-                onClick={() => setPreviewSuite(null)}
-                type="button"
-              >
-                <Icon name="close" />
-              </button>
-            </div>
-
-            <div className="detail-banner">
+          <div className="suite-modal-shell">
+            <div className="suite-modal-media">
               <Image
                 alt={previewSuite.name}
                 fill
-                sizes="780px"
+                sizes="(max-width: 820px) 100vw, 520px"
                 src={previewSuite.photo}
               />
             </div>
 
-            <p className="showcase-desc">{previewSuite.description}</p>
-
-            <div className="showcase-perks">
-              {previewSuite.perks.map((perk) => (
-                <span className="perk-chip" key={perk}>
-                  <Icon name="check" size={12} />
-                  {perk}
-                </span>
-              ))}
-            </div>
-
-            <div className="dialog-actions">
+            <div className="suite-modal-body">
               <button
-                className="button button-quiet"
+                aria-label="Close suite preview"
+                className="suite-modal-close"
                 onClick={() => setPreviewSuite(null)}
                 type="button"
               >
-                Close
+                <Icon name="close" size={16} />
               </button>
-              <button
-                className="button button-primary"
-                onClick={() => {
-                  setPreviewSuite(null);
-                  goToBooking();
-                }}
-                type="button"
-              >
-                <Icon name="key" size={15} />
-                {signedIn ? "Book This Suite" : "Sign In to Reserve"}
-              </button>
+
+              <p className="suite-modal-eyebrow">
+                SUITE {previewSuite.number} · {previewSuite.floor.toUpperCase()}
+              </p>
+              <div aria-hidden="true" className="suite-modal-rule" />
+
+              <h1 className="suite-modal-title" id="landing-suite-preview-title">
+                {previewSuite.name}
+              </h1>
+
+              <div className="suite-modal-specs">
+                <div className="suite-modal-spec">
+                  <Icon name="area" size={21} />
+                  <span>{previewSuite.size}</span>
+                </div>
+                <div className="suite-modal-spec">
+                  <Icon name="bed" size={21} />
+                  <span>{previewSuite.bed}</span>
+                </div>
+                <div className="suite-modal-spec">
+                  <Icon name="leaf" size={21} />
+                  <span>{previewSuite.view}</span>
+                </div>
+                <div className="suite-modal-spec">
+                  <Icon name="moon" size={21} />
+                  <span>{previewSuite.rate}/night</span>
+                </div>
+              </div>
+
+              <p className="suite-modal-desc">{previewSuite.description}</p>
             </div>
-          </>
+          </div>
         )}
       </DialogModal>
     </div>

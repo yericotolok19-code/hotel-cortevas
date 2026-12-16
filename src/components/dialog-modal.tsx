@@ -40,12 +40,14 @@ export function DialogModal({
   onClose,
   labelledBy,
   wide = false,
+  dialogClassName,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   labelledBy: string;
   wide?: boolean;
+  dialogClassName?: string;
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -103,7 +105,12 @@ export function DialogModal({
   return (
     <dialog
       aria-labelledby={labelledBy}
-      className={wide ? "hotel-dialog hotel-dialog-wide" : "hotel-dialog"}
+      className={[
+        wide ? "hotel-dialog hotel-dialog-wide" : "hotel-dialog",
+        dialogClassName,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       onCancel={(event) => {
         event.preventDefault();
         void requestAnimatedClose();
