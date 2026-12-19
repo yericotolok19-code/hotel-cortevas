@@ -4124,7 +4124,36 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
 }
 
 .login-input-wrap {
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  background: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.06) 55%,
+    rgba(229, 211, 163, 0.08) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(229, 211, 163, 0.08),
+    0 10px 24px -14px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
   position: relative;
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.login-input-wrap:focus-within {
+  background: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.09) 55%,
+    rgba(229, 211, 163, 0.12) 100%
+  );
+  border-color: rgba(229, 211, 163, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 0 0 3px rgba(229, 211, 163, 0.18);
 }
 
 .login-input-icon {
@@ -4137,17 +4166,18 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
   top: 50%;
   transform: translateY(-50%);
   transition: color 160ms ease;
+  z-index: 2;
 }
 
 .login-input-wrap input {
-  background: rgba(255, 255, 255, 0.09);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: transparent;
+  border: 0;
   border-radius: 12px;
   color: #fff;
+  color-scheme: dark;
   font-size: 13.5px;
   height: 46px;
   padding: 0 14px 0 42px;
-  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
   width: 100%;
 }
 
@@ -4155,10 +4185,8 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
   padding-right: 42px;
 }
 
-.login-input-wrap input:focus {
-  background: rgba(255, 255, 255, 0.15);
-  border-color: rgba(229, 211, 163, 0.85);
-  box-shadow: 0 0 0 3px rgba(229, 211, 163, 0.18);
+.login-input-wrap input:focus,
+.login-input-wrap input:focus-visible {
   outline: none;
 }
 
@@ -4172,10 +4200,14 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
 
 .login-input-wrap input:-webkit-autofill,
 .login-input-wrap input:-webkit-autofill:hover,
-.login-input-wrap input:-webkit-autofill:focus {
-  -webkit-text-fill-color: #fff;
+.login-input-wrap input:-webkit-autofill:focus,
+.login-input-wrap input:-webkit-autofill:active {
+  background-color: transparent !important;
+  -webkit-box-shadow: 0 0 0 1000px rgba(8, 8, 10, 0.9) inset !important;
+  box-shadow: 0 0 0 1000px rgba(8, 8, 10, 0.9) inset !important;
   caret-color: #fff;
-  transition: background-color 5000s ease-in-out 0s;
+  -webkit-text-fill-color: #fff !important;
+  transition: background-color 999999s ease-in-out 0s, color 999999s ease-in-out 0s;
 }
 
 .login-password-toggle {

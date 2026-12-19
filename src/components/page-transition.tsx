@@ -18,8 +18,20 @@ export function usePageTransition() {
   }, []);
 
   useEffect(() => {
-    return () => clearTimers();
+    return () => {
+      clearTimers();
+      setPhase("idle");
+    };
   }, [clearTimers]);
+
+  useEffect(() => {
+    if (phase === "idle") return;
+    const failsafe = window.setTimeout(() => {
+      clearTimers();
+      setPhase("idle");
+    }, 5200);
+    return () => window.clearTimeout(failsafe);
+  }, [phase, clearTimers]);
 
   const runTransition = useCallback(
     (nextLabel: string, onSwap: () => void) => {
@@ -74,12 +86,11 @@ export function WebOpeningIntro() {
       typeof window !== "undefined" &&
       window.sessionStorage.getItem("cortevas_skip_intro") === "1";
 
-    if (skipIntro) {
-      window.sessionStorage.removeItem("cortevas_skip_intro");
-    }
-
     if (reducedMotion || skipIntro) {
       const immediateTimer = window.setTimeout(() => {
+        if (skipIntro) {
+          window.sessionStorage.removeItem("cortevas_skip_intro");
+        }
         setDismissed(true);
       }, 0);
       return () => window.clearTimeout(immediateTimer);

@@ -1091,7 +1091,7 @@ export default function HotelApp() {
     <>
       {viewContent}
       {(!signedIn || activePage === "Landing") && <CursorLamp />}
-      <WebOpeningIntro />
+      {!signedIn && !showLogin && <WebOpeningIntro />}
       <PageTransitionCurtain label={label} phase={phase} />
     </>
   );
@@ -1118,6 +1118,14 @@ function LoginPage({
   const [loginError, setLoginError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [typedText, setTypedText] = useState("");
+  const [inputsUnlocked, setInputsUnlocked] = useState(false);
+
+  useEffect(() => {
+    const unlockTimer = window.setTimeout(() => {
+      setInputsUnlocked(true);
+    }, 120);
+    return () => window.clearTimeout(unlockTimer);
+  }, []);
 
   useEffect(() => {
     const reducedMotion =
@@ -1249,7 +1257,10 @@ function LoginPage({
                 autoComplete="username"
                 id="login-email"
                 onChange={(event) => setEmail(event.target.value)}
+                onFocus={() => setInputsUnlocked(true)}
+                onPointerDown={() => setInputsUnlocked(true)}
                 placeholder="Email address"
+                readOnly={!inputsUnlocked}
                 required
                 type="email"
                 value={email}
@@ -1273,7 +1284,10 @@ function LoginPage({
                 className="login-input-password"
                 id="login-password"
                 onChange={(event) => setPassword(event.target.value)}
+                onFocus={() => setInputsUnlocked(true)}
+                onPointerDown={() => setInputsUnlocked(true)}
                 placeholder="Password"
+                readOnly={!inputsUnlocked}
                 required
                 type={showPassword ? "text" : "password"}
                 value={password}
