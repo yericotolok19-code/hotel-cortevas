@@ -10,6 +10,7 @@ import { LandingPage } from "@/components/landing-page";
 import { NotificationsBell } from "@/components/notifications-popover";
 import {
   PageTransitionCurtain,
+  WebOpeningIntro,
   usePageTransition,
 } from "@/components/page-transition";
 import {
@@ -215,7 +216,7 @@ export default function HotelApp() {
   const [toast, setToast] = useState<ToastState>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
-  const { phase, label, runTransition } = usePageTransition();
+  const { phase, label, runTransition, resetTransition } = usePageTransition();
   const searchInput = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -684,6 +685,7 @@ export default function HotelApp() {
   const handleSignOut = async () => {
     try {
       await apiRequest("/api/auth/logout", { method: "POST" });
+      resetTransition();
       setSignedIn(false);
       setShowLogin(true);
       setStaffEmail("");
@@ -1089,6 +1091,7 @@ export default function HotelApp() {
     <>
       {viewContent}
       {(!signedIn || activePage === "Landing") && <CursorLamp />}
+      <WebOpeningIntro />
       <PageTransitionCurtain label={label} phase={phase} />
     </>
   );

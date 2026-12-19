@@ -139,6 +139,9 @@ export function ManagerApp({ email }: { email: string }) {
   const signOut = async () => {
     try {
       await apiRequest("/api/auth/logout", { method: "POST" });
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem("cortevas_skip_intro", "1");
+      }
       router.replace("/");
       router.refresh();
     } catch (signOutError) {

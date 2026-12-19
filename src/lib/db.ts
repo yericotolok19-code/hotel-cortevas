@@ -15,14 +15,23 @@ export function getDb(): Pool {
       throw new Error("DATABASE_PORT_INVALID");
     }
 
+    const sslEnabled = process.env.DB_SSL === "true";
+    const sslCa = process.env.DB_SSL_CA?.replace(/\\n/g, "\n").trim();
+
     global.cortevasMysqlPool = createPool({
       host: process.env.DB_HOST,
       port,
       user: process.env.DB_USER,
       password: process.env.DB_PASSWORD ?? "",
       database: process.env.DB_NAME,
+      ssl: sslEnabled
+        ? {
+            rejectUnauthorized: true,
+            ...(sslCa ? { ca: sslCa } : {}),
+          }
+        : undefined,
       waitForConnections: true,
-      connectionLimit: 10,
+      connectionLimit: process.env.VERCEL ? 5 : 10,
       queueLimit: 0,
       dateStrings: ["DATE"],
     });

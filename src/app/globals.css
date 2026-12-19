@@ -3726,6 +3726,182 @@ dialog.hotel-dialog[open]:where(:not([data-closing]))::backdrop {
   transition: opacity 700ms ease, transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Initial Website Opening Intro */
+@keyframes webIntroLogoIn {
+  0% {
+    filter: blur(10px) drop-shadow(0 20px 40px rgba(0, 0, 0, 0.5));
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.86);
+  }
+  100% {
+    filter: blur(0px) drop-shadow(0 26px 52px rgba(229, 211, 163, 0.24));
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes webIntroBrandIn {
+  0% {
+    letter-spacing: 10px;
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    letter-spacing: 5.5px;
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes webIntroRuleIn {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes webIntroTagIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 0.9;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes webIntroCurtainAuto {
+  0%, 68% {
+    opacity: 1;
+    visibility: visible;
+  }
+  99% {
+    opacity: 0;
+    transform: scale(1.02);
+    visibility: visible;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.02);
+    visibility: hidden;
+  }
+}
+
+.web-intro-curtain {
+  align-items: center;
+  animation: webIntroCurtainAuto 3150ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  background:
+    radial-gradient(circle at 50% 44%, rgba(198, 161, 91, 0.16), transparent 46%),
+    linear-gradient(135deg, #27050c 0%, #480917 38%, #26050c 74%, #140206 100%);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  opacity: 1;
+  pointer-events: none;
+  position: fixed;
+  transition: opacity 950ms cubic-bezier(0.22, 1, 0.36, 1), transform 950ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 130;
+}
+
+.web-intro-curtain.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(1.02);
+}
+
+.web-intro-aura {
+  animation: curtainAuraPulse 3.2s ease-in-out infinite;
+  background: radial-gradient(
+    circle,
+    rgba(229, 211, 163, 0.24) 0%,
+    rgba(198, 161, 91, 0.08) 48%,
+    transparent 72%
+  );
+  border-radius: 50%;
+  height: 360px;
+  pointer-events: none;
+  position: absolute;
+  width: 360px;
+}
+
+.web-intro-inner {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 24px;
+  position: relative;
+  text-align: center;
+  z-index: 1;
+}
+
+.web-intro-logo {
+  animation: webIntroLogoIn 1150ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+  display: block;
+  height: clamp(132px, 16vw, 168px);
+  object-fit: contain;
+  width: clamp(132px, 16vw, 168px);
+}
+
+.web-intro-brand-row {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+}
+
+.web-intro-rule {
+  animation: webIntroRuleIn 900ms cubic-bezier(0.16, 1, 0.3, 1) 620ms both;
+  background: linear-gradient(90deg, rgba(229, 211, 163, 0.85), rgba(229, 211, 163, 0.2));
+  display: block;
+  height: 1px;
+  width: 42px;
+}
+
+.web-intro-rule:first-child {
+  background: linear-gradient(270deg, rgba(229, 211, 163, 0.85), rgba(229, 211, 163, 0.2));
+  transform-origin: right center;
+}
+
+.web-intro-rule:last-child {
+  transform-origin: left center;
+}
+
+.web-intro-brand {
+  animation: webIntroBrandIn 1050ms cubic-bezier(0.16, 1, 0.3, 1) 520ms both;
+  color: #fff;
+  font-family: var(--font-playfair), Georgia, serif;
+  font-size: clamp(28px, 3.8vw, 40px);
+  font-weight: 600;
+  letter-spacing: 5.5px;
+  line-height: 1;
+}
+
+.web-intro-tagline {
+  animation: webIntroTagIn 950ms cubic-bezier(0.16, 1, 0.3, 1) 880ms both;
+  color: var(--gold-light);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 3.2px;
+  text-transform: uppercase;
+}
+
+.web-intro-curtain.is-leaving .web-intro-inner {
+  opacity: 0;
+  transform: translate3d(0, -14px, 0) scale(0.98);
+  transition: opacity 650ms ease, transform 850ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .web-intro-curtain {
+    display: none !important;
+  }
+}
+
 /* ---------------- Login Screen (Full-Bleed Centered Liquid Glass) ---------------- */
 
 .login-screen {

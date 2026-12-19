@@ -54,7 +54,81 @@ export function usePageTransition() {
     [clearTimers],
   );
 
-  return { phase, label, runTransition };
+  const resetTransition = useCallback(() => {
+    clearTimers();
+    setPhase("idle");
+  }, [clearTimers]);
+
+  return { phase, label, runTransition, resetTransition };
+}
+
+export function WebOpeningIntro() {
+  const [leaving, setLeaving] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const skipIntro =
+      typeof window !== "undefined" &&
+      window.sessionStorage.getItem("cortevas_skip_intro") === "1";
+
+    if (skipIntro) {
+      window.sessionStorage.removeItem("cortevas_skip_intro");
+    }
+
+    if (reducedMotion || skipIntro) {
+      const immediateTimer = window.setTimeout(() => {
+        setDismissed(true);
+      }, 0);
+      return () => window.clearTimeout(immediateTimer);
+    }
+
+    const leaveTimer = window.setTimeout(() => {
+      setLeaving(true);
+    }, 2150);
+
+    const doneTimer = window.setTimeout(() => {
+      setDismissed(true);
+    }, 3150);
+
+    return () => {
+      window.clearTimeout(leaveTimer);
+      window.clearTimeout(doneTimer);
+    };
+  }, []);
+
+  if (dismissed) {
+    return null;
+  }
+
+  return (
+    <div
+      aria-hidden="true"
+      className={`web-intro-curtain ${leaving ? "is-leaving" : "is-entering"}`}
+    >
+      <div className="web-intro-aura" />
+      <div className="web-intro-inner">
+        <Image
+          alt=""
+          className="web-intro-logo"
+          height={168}
+          priority
+          src="/logo-hotell.jpeg"
+          width={168}
+        />
+        <div className="web-intro-brand-row">
+          <span className="web-intro-rule" />
+          <span className="web-intro-brand">CORTEVAS</span>
+          <span className="web-intro-rule" />
+        </div>
+        <span className="web-intro-tagline">
+          ARCHITECTURE OF QUIET HOSPITALITY
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export function PageTransitionCurtain({
